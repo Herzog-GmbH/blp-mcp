@@ -353,6 +353,8 @@ pwsh -NoProfile -File tools\build-mcpb.ps1
 
 ## Mitmachen
 
+Hilft euch der Server, freuen wir uns über einen ⭐ oben rechts auf der Seite: So finden ihn andere, die mit dem BLP arbeiten leichter. Noch mehr hilft uns eine kurze Rückmeldung als [Issue](https://github.com/Herzog-GmbH/blp-mcp/issues): wofür ihr ihn nutzt und was euch fehlt.
+
 Issues und Pull Requests sind willkommen. Bitte in Issues **keine** Logs mit Hostnamen, Projekt-IDs, Benutzernamen oder Tokens posten, sondern vorher schwärzen. Neue Bausteine für `blp_change` bitte erst auf einer Test-Umgebung erproben und den Weg (checkout, Speichern, commit) im Pull Request beschreiben.
 
 ## Lizenz
