@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.11.0 – 2026-12-05
+
+- **Prozessordner anlegen:** `blp_create_folder` (zweistufig, `PUT processengine/folder`) mit `name` und `art` (`server`, `client`, `teilprozess`, `vorlage`). Lehnt einen Namen ab, den es in derselben Art schon gibt.
+- **Prozesse verschieben:** `blp_move_process` mit `prozesse` (bis 20, ID oder Name) und `ordner`. Prüft je Prozess Art und Sperre, zeigt von/nach und speichert dann wie `blp_change` (Sicherung, checkout, `folder` setzen, speichern, commit, nachlesen). Bricht beim ersten Fehler ab und sagt, welche schon verschoben sind.
+- `blp_process_build` verweist bei abweichendem Ordner im Bauplan auf `blp_move_process`.
+- `docs/BLP-API.md`: Routen der Prozessordner.
+
 ## 0.10.0 – 2026-11-20
 
 - **Kacheln umsortieren:** `blp_change` mit `aktion: verschieben` setzt ein Listenelement an eine andere Stelle derselben Liste; `wert` = Position ab 0, `anfang`, `ende`, `{vor: "[name=X]"}` oder `{nach: "[name=X]"}`. Gedacht für Kacheln im Tab (`baustein: client/sidebar/tab/action`, Pfad `tiles/[name=Kachel]`), geht aber in jeder Liste. Vorschau und Kontrolle nach dem Speichern vergleichen die ganze Reihenfolge. Auf Test erprobt (verschoben und zurück).

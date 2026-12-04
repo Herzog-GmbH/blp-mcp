@@ -163,6 +163,8 @@ Namen findet der Server tolerant: ID, exakter Name oder Anzeigetext, dann „Nam
 | `blp_create_object` | neues Geschäftsobjekt, leer mit `felder` oder als Kopie einer `vorlage` (Felder, Füllregeln, Suche, ohne Kacheln) |
 | `blp_image_upload` | PNGs ins Bildpaket laden und optional gleich an Kachel (24/32/64 px) oder Tab (24 px) hängen |
 | `blp_create_trigger` | neuer Zeitplan-Trigger für einen Prozess: täglich oder wöchentlich, Zeitfenster, Wiederholung, aus oder an; Triggerliste wird vorher gesichert |
+| `blp_create_folder` | neuer Prozessordner (Server, Client, Teilprozess oder Vorlage), z. B. ein eigener Ordner je Projekt |
+| `blp_move_process` | bis zu 20 Prozesse in einen anderen Ordner derselben Art verschieben; je Prozess Sicherung, checkout, speichern, commit. ID und Trigger bleiben |
 | `blp_image_remove` | Bilder aus einem Container nehmen; verweigert, solange sie noch benutzt werden; `endgueltig` löscht auch die Datei |
 
 Bewusst **nicht** dabei: Veröffentlichen, Löschen ganzer Bausteine.

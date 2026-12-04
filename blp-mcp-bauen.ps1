@@ -522,7 +522,7 @@ Werkzeug "blp_process_build" ("Baut einen BLP-Prozess aus einem Bauplan (Format 
       $roh = Blp-Get (P "processengine/$($q.id)"); $ist = JObj $roh
       if ($name -cne "$($ist.name)") { throw "Prozess $($q.id) heisst '$($ist.name)', der Bauplan '$name'. Umbenennen geht hier nicht (blp_change, pfad name)." }
       if ("$($b.art)" -and "$($b.art)" -ne $q.art) { throw "Der Bauplan ist fuer einen $($b.art)-Prozess, '$($q.name)' ist $($q.art)." }
-      if ("$($b.ordner)") { $o = ProzessOrdnerFinden "$($b.ordner)" $q.art; if ($o.id -ne "$($ist.folder)") { throw "Der Bauplan nennt Ordner '$($o.name)', der Prozess liegt in '$($q.ordner)'. Verschieben geht hier nicht." } }
+      if ("$($b.ordner)") { $o = ProzessOrdnerFinden "$($b.ordner)" $q.art; if ($o.id -ne "$($ist.folder)") { throw "Der Bauplan nennt Ordner '$($o.name)', der Prozess liegt in '$($q.ordner)'. Erst mit blp_move_process verschieben." } }
       $u = PlanUebersetzen $b $ist.nodes "neu|$name"   # gleiche feste IDs wie beim Anlegen aus demselben Bauplan
       if ($u.fehler.Count) { throw ("Bauplan fehlerhaft:`n- " + ($u.fehler -join "`n- ") + $(if ($u.warn.Count) { "`nHinweise:`n- " + ($u.warn -join "`n- ") } else { "" })) }
       $neu = Kopie $ist; $neu.nodes = $u.nodes; $neu.connectors = $u.connectors

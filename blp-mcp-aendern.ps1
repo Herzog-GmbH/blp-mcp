@@ -589,6 +589,99 @@ Werkzeug "blp_create_process" ("Legt einen neuen BLP-Prozess als Kopie eines vor
   }
 } -Schreibt
 
+# ---------- Prozessordner ----------
+# Designer-API (Bundle index-ddc35882.js, Aktionen process/folder/create|update|delete, belegt 04.12.2026):
+#   PUT    processengine/folder        Rumpf {name, type} -> neuer Ordner (type 0 Server, 1 Client, 2 Teilprozess, 3 Vorlage)
+#   POST   processengine/folder/<id>   umbenennen ({...ordner, processes: []}); DELETE loescht samt Prozessen (bietet der MCP nicht an)
+# Verschieben gibt es als eigene Route nicht: Der Designer speichert den Prozess mit neuem "folder" (checkout, speichern, commit).
+$ORDNER_ART = [ordered]@{ server = 0; client = 1; teilprozess = 2; vorlage = 3 }
+$ORDNER_LISTE = [ordered]@{ server_processes = 0; client_processes = 1; sub_processes = 2; templates = 3 }
+
+function OrdnerMitTyp {
+  $d = Lies "processengine"; $out = @()
+  foreach ($art in $ORDNER_LISTE.Keys) {
+    foreach ($o in @(L $d.$art)) { $out += [pscustomobject]@{ id = $o._id; name = $o.name; type = $ORDNER_LISTE[$art]; art = $art; prozesse = @(L $o.processes).Count } }
+  }
+  $out
+}
+function OrdnerArtText([int] $t) { foreach ($k in $ORDNER_ART.Keys) { if ($ORDNER_ART[$k] -eq $t) { return $k } }; "Typ $t" }
+
+Werkzeug "blp_create_folder" ("Legt einen Prozessordner im Designer an (zweistufig; PUT processengine/folder), z. B. einen eigenen Ordner fuer die Server-Prozesse eines Projekts. " +
+  "Prozesse danach mit blp_move_process hineinschieben. Nur in Umgebungen mit allowChanges.") @{
+  name = @{ type = "string"; description = "Name des Ordners, z. B. 'Kundenportal'" }
+  art = @{ type = "string"; enum = @($ORDNER_ART.Keys); description = "Art der Prozesse im Ordner, Standard server" }
+  freigabe = @{ type = "string" } } @("name") {
+  param($a)
+  ZweiSchritte "blp_create_folder" $a {
+    $name = "$($a.name)".Trim(); if (-not $name) { throw "name ist leer." }
+    $art = if ($a.art) { "$($a.art)" } else { "server" }
+    if (-not $ORDNER_ART.Contains($art)) { throw "art '$art': server, client, teilprozess oder vorlage." }
+    $typ = $ORDNER_ART[$art]; $liste = @(OrdnerMitTyp)
+    $gleich = @($liste | Where-Object { $_.type -eq $typ -and $_.name -eq $name })
+    if ($gleich.Count) { throw "Es gibt schon einen Ordner '$name' ($art) [$($gleich[0].id)] mit $($gleich[0].prozesse) Prozess(en) - Prozesse mit blp_move_process hineinschieben." }
+    $daneben = @($liste | Where-Object { $_.type -eq $typ } | ForEach-Object { "$($_.name) ($($_.prozesse))" })
+    @{ vorschau = [ordered]@{ aktion = "Prozessordner anlegen"; name = $name; art = $art; typ = $typ; vorhandeneOrdner = $daneben; umgebung = $UMGEBUNG }
+       warnungen = @("Der Ordner ist leer, bis Prozesse mit blp_move_process hineinkommen. Im Designer nach Neuladen sichtbar.")
+       fp = "neu|$name|$typ|$($liste.Count)"; name = $name; typ = $typ }
+  } {
+    param($plan)
+    $antwort = Blp-Send "PUT" (P "processengine/folder") (JStr ([ordered]@{ name = $plan.name; type = $plan.typ }))
+    $script:Prozessliste = $null
+    $o = @(OrdnerMitTyp | Where-Object { $_.type -eq $plan.typ -and $_.name -eq $plan.name })
+    if ($o.Count -ne 1) { throw "Anlage unklar: $($o.Count) Ordner '$($plan.name)' gefunden. Antwort: $(Kurz $antwort 300)" }
+    [ordered]@{ id = $o[0].id; name = $o[0].name; art = (OrdnerArtText $o[0].type)
+      danach = "Prozesse mit blp_move_process prozesse=[...] ordner='$($plan.name)' verschieben, dann im Designer veroeffentlichen." }
+  }
+} -Schreibt
+
+Werkzeug "blp_move_process" ("Verschiebt Prozesse in einen anderen Prozessordner derselben Art (zweistufig). Je Prozess wie im Designer: Sicherung, checkout, folder setzen, speichern, commit, nachlesen. " +
+  "ID, Name, Knoten und Trigger bleiben, die Version steigt. Ordner neu anlegen mit blp_create_folder. Wirksam erst nach Veroeffentlichen. Nur in Umgebungen mit allowChanges.") @{
+  prozesse = @{ type = "array"; items = @{ type = "string" }; description = "Prozesse (ID oder Name), hoechstens 20" }
+  ordner = @{ type = "string"; description = "Zielordner (ID oder Name)" }
+  freigabe = @{ type = "string" } } @("prozesse", "ordner") {
+  param($a)
+  ZweiSchritte "blp_move_process" $a {
+    $wer = @(L $a.prozesse | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+    if ($wer.Count -eq 0) { throw "prozesse ist leer." }
+    if ($wer.Count -gt 20) { throw "Hoechstens 20 Prozesse je Aufruf." }
+    $ziel = Finde @(OrdnerMitTyp) "$($a.ordner)" "Ordner"
+    $plaene = @(); $zeilen = @(); $fps = @()
+    foreach ($w in $wer) {
+      $q = Finde (Prozessliste) $w "Prozess"
+      if (@($plaene | Where-Object { $_.id -eq $q.id }).Count) { throw "Prozess '$($q.name)' steht doppelt in prozesse." }
+      $def = JObj (Blp-Get (P "processengine/$($q.id)"))
+      if ("$($def.folder)" -eq "$($ziel.id)") { throw "Prozess '$($q.name)' liegt schon in '$($ziel.name)'." }
+      if ([int] $def.type -ne [int] $ziel.type) { throw "Prozess '$($q.name)' ist $(OrdnerArtText ([int] $def.type)), Ordner '$($ziel.name)' ist $(OrdnerArtText ([int] $ziel.type)) - nur innerhalb derselben Art verschieben." }
+      if ($def._locked) { throw "Prozess '$($q.name)' ist ausgecheckt von $($def._locked_by_user) seit $($def._locked_on) - erst im Designer klaeren." }
+      $p = AenderungPlan "processengine" $q.id @(@{ pfad = "folder"; wert = "$($ziel.id)" }) "Prozess verschieben"
+      $plaene += [pscustomobject]@{ id = $q.id; name = $q.name; plan = $p }
+      $fps += $p.fp
+      $zeilen += [ordered]@{ prozess = "$($q.name) [$($q.id)] v$($q.version)"; von = $q.ordner; nach = $ziel.name }
+    }
+    @{ vorschau = [ordered]@{ aktion = "Prozesse verschieben"; ziel = "$($ziel.name) [$($ziel.id)], $(OrdnerArtText $ziel.type)"; prozesse = $zeilen; umgebung = $UMGEBUNG }
+       warnungen = @("Je Prozess eine neue Version (checkout, speichern, commit), vorher Sicherung. Trigger und Kacheln verweisen auf die Prozess-ID und laufen weiter.",
+                     "Wirksam erst nach Veroeffentlichen im Designer.")
+       fp = ($fps -join ";"); plaene = $plaene; zielId = "$($ziel.id)" }
+  } {
+    param($plan)
+    $erg = @()
+    foreach ($x in $plan.plaene) {
+      try {
+        $r = AenderungAusfuehren "processengine" $x.plan @(@{ pfad = "folder"; wert = $plan.zielId })
+        $erg += [ordered]@{ prozess = $x.name; versionVorher = $r.versionVorher; versionNachher = $r.versionNachher; kontrolle = $r.kontrolle; sicherung = $r.sicherung }
+      } catch {
+        $erg += [ordered]@{ prozess = $x.name; fehler = "$($_.Exception.Message)" }
+        break
+      }
+    }
+    $script:Prozessliste = $null
+    $o = [ordered]@{ ergebnis = $erg }
+    if (@($erg | Where-Object { $_.fehler }).Count) { $o.hinweis = "Abgebrochen beim ersten Fehler; die Prozesse davor sind verschoben, die danach nicht." }
+    $o.danach = "Im Designer veroeffentlichen."
+    $o
+  }
+} -Schreibt
+
 Werkzeug "blp_create_tab" ("Legt einen neuen, leeren Sidebar-Tab an (zweistufig; PUT client/sidebar/tab/action). Kacheln danach mit blp_add_tile. " +
   "Achtung: ein neuer Tab steht in ALLEN Rollen auf eingeschlossen, bis er dort abgewaehlt wird. Nur in Umgebungen mit allowChanges.") @{
   name = @{ type = "string" }; anzeige = @{ type = "string"; description = "Anzeigetext, Standard = name" }
