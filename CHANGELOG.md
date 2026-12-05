@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.12.0 – 2026-12-05
+
+- **Prozess starten:** `blp_start_process` (zweistufig) startet einen veröffentlichten Prozess einmal auf dem Prozessdienst (`POST <processUrl>/api/v1/process/<Projekt>/<Prozess>/start`), wie im Designer „Werkzeuge > Einen Prozess starten > Prozess ohne Datei ausführen“. Die Vorschau nennt die veröffentlichte Version, den Stand im Designer und die Trigger des Prozesses. Gedacht für „einmal jetzt laufen lassen“, etwa nach einem Fix, ohne einen Trigger umzustellen.
+- Neue optionale Einstellung `processUrl` je Umgebung (Prozessdienst); ohne Angabe der Port zwei über dem Identity-Dienst. Das Paket für Claude Desktop leitet sie immer so ab.
+- `blp_reports` mit `bericht`: Bei mehr als 20 Kind-Läufen zählt der Bericht sie je Status und listet nur die, die nicht `Done` sind. Mit `suche` kommt ein Ausschnitt um den Treffer statt des ganzen Texts.
+- `docs/BLP-API.md`: Routen des Prozessdienstes.
+
 ## 0.11.0 – 2026-12-05
 
 - **Prozessordner anlegen:** `blp_create_folder` (zweistufig, `PUT processengine/folder`) mit `name` und `art` (`server`, `client`, `teilprozess`, `vorlage`). Lehnt einen Namen ab, den es in derselben Art schon gibt.

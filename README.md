@@ -108,7 +108,7 @@ Das Paket schreibt die Einstellungen bei jedem Start nach `%LOCALAPPDATA%\blp-mc
 
 | Schlüssel | Bedeutung |
 |---|---|
-| `environments.<name>` | je Umgebung `authUrl` (Identity), `projectUrl` (Projektdienst), `clientUrl` (Client-Dienst), `projectId`, `credentialFile`, `allowChanges`, optional `label`, `skipCertificateCheck` und `reportUrl` (Berichtsdienst für `blp_reports`; ohne Angabe der Port zehn über dem Identity-Dienst, `…01` → `…11`) |
+| `environments.<name>` | je Umgebung `authUrl` (Identity), `projectUrl` (Projektdienst), `clientUrl` (Client-Dienst), `projectId`, `credentialFile`, `allowChanges`, optional `label`, `skipCertificateCheck`, `reportUrl` (Berichtsdienst, sonst Port +10), `processUrl` (Prozessdienst, sonst Port +2) und `reportUrl` (Berichtsdienst für `blp_reports`; ohne Angabe der Port zehn über dem Identity-Dienst, `…01` → `…11`) |
 | `defaultEnvironment` | Umgebung ohne Startschalter; andere mit `-Umgebung <name>`, mehrere mit `-Umgebung test,produktiv` |
 | `allowChanges` | ändernde Werkzeuge frei (Standard in der Vorlage: Test ja, Produktiv nein). Überschreiben nur bewusst mit `-AendernErlauben`, das geht nur mit einer Umgebung |
 | `skipCertificateCheck` | nur für selbstsignierte Zertifikate, die der Rechner nicht kennt |
@@ -165,6 +165,7 @@ Namen findet der Server tolerant: ID, exakter Name oder Anzeigetext, dann „Nam
 | `blp_create_trigger` | neuer Zeitplan-Trigger für einen Prozess: täglich oder wöchentlich, Zeitfenster, Wiederholung, aus oder an; Triggerliste wird vorher gesichert |
 | `blp_create_folder` | neuer Prozessordner (Server, Client, Teilprozess oder Vorlage), z. B. ein eigener Ordner je Projekt |
 | `blp_move_process` | bis zu 20 Prozesse in einen anderen Ordner derselben Art verschieben; je Prozess Sicherung, checkout, speichern, commit. ID und Trigger bleiben |
+| `blp_start_process` | einen veröffentlichten Prozess einmal auf dem Prozessdienst starten, wie im Designer „Werkzeuge > Einen Prozess starten > Prozess ohne Datei ausführen“. Vorschau mit veröffentlichter Version, Designer-Stand und Triggern; echter Lauf, danach `blp_reports` |
 | `blp_image_remove` | Bilder aus einem Container nehmen; verweigert, solange sie noch benutzt werden; `endgueltig` löscht auch die Datei |
 
 Bewusst **nicht** dabei: Veröffentlichen, Löschen ganzer Bausteine.

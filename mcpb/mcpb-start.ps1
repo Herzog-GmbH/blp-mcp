@@ -55,7 +55,7 @@ function Umgebung([string] $n, [string] $standardName) {
   $rep = Wert "BLP_MCPB_REPORT_URL$n"; if (-not $rep) { $rep = Nachbar $auth 10 }
   $key = Schluessel $name
   $cred = Wert "BLP_MCPB_CREDENTIAL_FILE$n"; if (-not $cred) { $cred = "%LOCALAPPDATA%\blp-mcp\blp-credential-$key.xml" }
-  [pscustomobject]@{ key = $key; wert = [ordered]@{ label = $name; authUrl = $auth; projectUrl = "$proj"; clientUrl = "$cli"; reportUrl = "$rep"
+  [pscustomobject]@{ key = $key; wert = [ordered]@{ label = $name; authUrl = $auth; projectUrl = "$proj"; clientUrl = "$cli"; reportUrl = "$rep"; processUrl = (Nachbar $auth 2)
     projectId = "$(Wert "BLP_MCPB_PROJECT_ID$n")"; credentialFile = $cred; allowChanges = (Schalter "BLP_MCPB_AENDERN$n") } }
 }
 

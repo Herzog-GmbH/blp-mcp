@@ -65,8 +65,17 @@ function Lade-Konfig([string] $Pfad, [string] $Umgebung, [switch] $OhneProjekt) 
     if ([Uri]::TryCreate("$($u.authUrl)", [UriKind]::Absolute, [ref] $au) -and -not $au.IsDefaultPort) { $bericht = "{0}://{1}:{2}" -f $au.Scheme, $au.Host, ($au.Port + 10); $berichtAbgeleitet = $true }
   }
 
+  # Prozessdienst (blp_start_process) optional: fehlt processUrl, gilt der Port zwei ueber dem Identity-Dienst (...01 -> ...03).
+  $prozessUrl = "$($u.processUrl)".TrimEnd('/'); $prozessAbgeleitet = $false
+  if (-not $prozessUrl -or $prozessUrl -like "*HIER_*") {
+    $prozessUrl = ""; $au = $null
+    if ([Uri]::TryCreate("$($u.authUrl)", [UriKind]::Absolute, [ref] $au) -and -not $au.IsDefaultPort) { $prozessUrl = "{0}://{1}:{2}" -f $au.Scheme, $au.Host, ($au.Port + 2); $prozessAbgeleitet = $true }
+  }
+
   [pscustomobject]@{
     datei          = $datei
+    processUrl     = $prozessUrl
+    processUrlAbgeleitet = $prozessAbgeleitet
     reportUrl      = $bericht
     reportUrlAbgeleitet = $berichtAbgeleitet
     name           = $name

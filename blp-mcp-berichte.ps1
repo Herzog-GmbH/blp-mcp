@@ -178,7 +178,11 @@ function Einzelbericht([string] $id, [string] $suche, [int] $max) {
   if ($kopf.warnungenUndFehler) { $o.warnungenUndFehler = $kopf.warnungenUndFehler }
   if ($kopf.hinweis) { $o.hinweis = $kopf.hinweis }
   $kinder = @(Kinder $j)
-  if ($kinder.Count) { $o.kinder = @($kinder | ForEach-Object { Lauf $_ 1 }) }
+  if ($kinder.Count -gt 20) {
+    # Viele Kind-Laeufe (z. B. ein Split je Datenzeile): einzeln nur die nicht fertigen, die fertigen gezaehlt
+    $o.kinderJeStatus = Zaehle @($kinder | ForEach-Object { $_.state })
+    $o.kinder = @($kinder | Where-Object { $_.state -ne "Done" } | Select-Object -First $max | ForEach-Object { Lauf $_ 1 })
+  } elseif ($kinder.Count) { $o.kinder = @($kinder | ForEach-Object { Lauf $_ 1 }) }
   if ($suche) {
     $treffer = [System.Collections.Generic.List[object]]::new()
     foreach ($r in @(@($j) + $kinder)) {
@@ -186,7 +190,13 @@ function Einzelbericht([string] $id, [string] $suche, [int] $max) {
       for ($i = 0; $i -lt $schritte.Count; $i++) {
         foreach ($m in @(L $schritte[$i].messages)) {
           $t = Meldungstext $m
-          if ($t.IndexOf($suche, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $treffer.Add([ordered]@{ prozess = $r.process.name; schritt = $i + 1; zeit = Ort $m.time; stufe = $m.level; text = Kurz $t 400 }) }
+          $pos = $t.IndexOf($suche, [StringComparison]::OrdinalIgnoreCase)
+          if ($pos -ge 0) {
+            # lange Meldungen (Modulantwort mit Spaltenzuordnung): Ausschnitt um den Treffer statt nur den Anfang
+            $ab = [Math]::Max(0, $pos - 150); $aus = $t.Substring($ab, [Math]::Min(600, $t.Length - $ab))
+            if ($ab -gt 0) { $aus = "..." + $aus }; if ($ab + 600 -lt $t.Length) { $aus += " ..." }
+            $treffer.Add([ordered]@{ prozess = $r.process.name; schritt = $i + 1; zeit = Ort $m.time; stufe = $m.level; text = $aus })
+          }
         }
       }
     }

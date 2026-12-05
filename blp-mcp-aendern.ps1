@@ -62,10 +62,10 @@ function BausteinName($o, [string] $b) {
   if ($o.name) { $o.name } else { $BAUSTEINE[$b].text }
 }
 
-function Blp-Send([string] $Method, [string] $Url, [string] $Json) {
+function Blp-Send([string] $Method, [string] $Url, [string] $Json, [string] $ContentType = "application/json; charset=utf-8") {
   for ($versuch = 1; $versuch -le 2; $versuch++) {
     try {
-      $h = Header; $h["Content-Type"] = "application/json; charset=utf-8"
+      $h = Header; $h["Content-Type"] = $ContentType
       # Rumpf als String (ein byte[] kaeme als Zahlenfolge an)
       $r = Invoke-WebRequest -Uri $Url -Method $Method -Headers $h -Body $Json -UseBasicParsing @TLS
       return [System.Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray())
@@ -679,6 +679,53 @@ Werkzeug "blp_move_process" ("Verschiebt Prozesse in einen anderen Prozessordner
     if (@($erg | Where-Object { $_.fehler }).Count) { $o.hinweis = "Abgebrochen beim ersten Fehler; die Prozesse davor sind verschoben, die danach nicht." }
     $o.danach = "Im Designer veroeffentlichen."
     $o
+  }
+} -Schreibt
+
+# Veroeffentlichte Prozesse laut Prozessdienst (eigene IDs, Namen wie im Designer)
+function Prozessdienst-Prozesse {
+  if (-not $PROZESSDIENST) { throw "Keine Adresse des Prozessdienstes: processUrl in der Konfiguration setzen (z. B. https://<server>:30003; leer = Port zwei ueber authUrl)." }
+  $o = Blp-Get "$PROZESSDIENST/api/v1/process" | ConvertFrom-Json -Depth 50
+  $liste = @()
+  foreach ($pj in @(L $o.projects)) {
+    foreach ($q in @(L $pj.processes)) { $liste += [pscustomobject]@{ id = "$($q.id)"; name = "$($q.name)"; version = "$($q.version)"; projekt = "$($pj.name)" } }
+  }
+  if ($liste.Count -eq 0) { throw "Der Prozessdienst $PROZESSDIENST meldet keine veroeffentlichten Prozesse." }
+  $liste
+}
+
+Werkzeug "blp_start_process" ("Startet einen veroeffentlichten Prozess einmal auf dem Prozessdienst (zweistufig), wie im Designer Werkzeuge > Einen Prozess starten > Prozess ohne Datei ausfuehren. " +
+  "Echter Lauf mit allen Wirkungen (schreibt, verschickt, legt an), es laeuft die veroeffentlichte Version, nicht der Entwurf. Ergebnis danach mit blp_reports. Nur in Umgebungen mit allowChanges.") @{
+  prozess = @{ type = "string"; description = "Prozess: Name wie im Designer (oder eindeutiger Namensteil) oder ID aus dem Prozessdienst" }
+  freigabe = @{ type = "string" } } @("prozess") {
+  param($a)
+  ZweiSchritte "blp_start_process" $a {
+    $w = "$($a.prozess)".Trim(); if (-not $w) { throw "prozess ist leer." }
+    $q = Finde @(Prozessdienst-Prozesse) $w "Veroeffentlichter Prozess"
+    $warn = @("Echter Lauf auf dem Prozessdienst $PROZESSDIENST mit allen Wirkungen des Prozesses (Daten schreiben, Mails, Dateien). Nicht rueckgaengig zu machen.",
+              "Es laeuft die veroeffentlichte Version $($q.version); Aenderungen im Entwurf seit dem Veroeffentlichen gelten nicht.")
+    $trig = @(); $entwurf = $null
+    try {
+      $d = @(L (Prozessliste) | Where-Object { $_.name -eq $q.name })
+      if ($d.Count -eq 1) {
+        $entwurf = "v$($d[0].version) [$($d[0].id)]"
+        $trig = @(L (Triggerliste) | Where-Object { "$($_._process)" -eq "$($d[0].id)" } | ForEach-Object { "$($_.name): $(if ($_.enabled) { 'aktiv' } else { 'inaktiv' }), $(ZeitplanText $_.schedule)" })
+        if ($trig.Count) { $warn += "Der Prozess hat Trigger; ein Lauf zur selben Zeit kann sich mit dem Start hier ueberschneiden." }
+      }
+    } catch { $warn += "Designer-Stand und Trigger nicht lesbar: $($_.Exception.Message)" }
+    @{ vorschau = [ordered]@{ aktion = "Prozess einmal starten"; prozess = $q.name; projekt = $q.projekt; idProzessdienst = $q.id; versionVeroeffentlicht = $q.version
+                                entwurfImDesigner = $entwurf; trigger = $trig; umgebung = $UMGEBUNG }
+       warnungen = $warn; fp = "$($q.id)|$($q.version)"; q = $q }
+  } {
+    param($plan)
+    $q = $plan.q
+    $url = "$PROZESSDIENST/api/v1/process/$([Uri]::EscapeDataString($q.projekt))/$([Uri]::EscapeDataString($q.name))/start"
+    $body = '{"fields":{},"data_fields":{},"variables":{}}'
+    $antwort = Blp-Send "POST" $url $body "application/x-www-form-urlencoded"
+    $kurz = "$antwort"; if ($kurz.Length -gt 1500) { $kurz = $kurz.Substring(0, 1500) + " ..." }
+    $erg = $null; try { $erg = $antwort | ConvertFrom-Json -Depth 20 } catch {}
+    [ordered]@{ gestartet = "$($q.name) v$($q.version)"; gestartetUm = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss"); antwort = $(if ($erg -and $kurz.Length -le 1500) { $erg } else { $kurz })
+      danach = "Lauf mit blp_reports pruefen (prozess '$($q.name)', seit gestartetUm). Lange Prozesse laufen nach dieser Antwort weiter." }
   }
 } -Schreibt
 

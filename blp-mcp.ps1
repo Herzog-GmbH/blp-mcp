@@ -41,7 +41,7 @@ $utf8 = [System.Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = $utf8
 $STDOUT = [Console]::Out
 
-$VERSION = "0.11.0"
+$VERSION = "0.12.0"
 $MAX_TEXT = 60000
 
 function Log([string] $m) { [Console]::Error.WriteLine("[blp-mcp] $m") }
@@ -80,14 +80,14 @@ function Setze-Umgebung([string] $name) {
   $script:Module = if ($z) { $z.Module } else { @{} }
   $k = $KONTEXTE[$name]
   $script:K = $k; $script:UMGEBUNG_NAME = $name
-  $script:UMGEBUNG = $k.label; $script:AUTH = $k.authUrl; $script:PROJEKT = $k.projectUrl; $script:CLIENT = $k.clientUrl; $script:PROJEKT_ID = $k.projectId; $script:BERICHT = $k.reportUrl
+  $script:UMGEBUNG = $k.label; $script:AUTH = $k.authUrl; $script:PROJEKT = $k.projectUrl; $script:CLIENT = $k.clientUrl; $script:PROJEKT_ID = $k.projectId; $script:BERICHT = $k.reportUrl; $script:PROZESSDIENST = $k.processUrl
   $script:SYSTEM = $k.clientSystemId; $script:TLS = $k.tls
   $script:AENDERN_ERLAUBT = Erlaubt $k
 }
 
 if ($STANDARD) { Setze-Umgebung $STANDARD }
 else {
-  $K = $null; $UMGEBUNG = "(nicht konfiguriert)"; $AUTH = $PROJEKT = $CLIENT = $PROJEKT_ID = $BERICHT = ""; $SYSTEM = "IoSidebarWebClient"; $TLS = @{}
+  $K = $null; $UMGEBUNG = "(nicht konfiguriert)"; $AUTH = $PROJEKT = $CLIENT = $PROJEKT_ID = $BERICHT = $PROZESSDIENST = ""; $SYSTEM = "IoSidebarWebClient"; $TLS = @{}
 }
 
 # ---------- API ----------

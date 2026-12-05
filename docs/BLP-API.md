@@ -9,7 +9,7 @@ Die REST-API des BLP-Designers ist nicht offiziell dokumentiert. Alles hier stam
 | Identity | Anmeldung, Benutzerinfo | `POST /api/v1/auth/login` `{user, password}` → `{token}`; `GET /api/v2/auth/info` |
 | Projektdienst | alle Designer-Bausteine | `GET /api/v1/project` (Projekte mit `_id`), `…/api/v1/project/<Projekt-ID>/<Baustein>` |
 | Client-Dienst | was die Sidebar ausliefert (veröffentlichter Stand) | `GET /api/v1/project` mit `last_update`, Kachelfarben `GET /api/v1/theme/sidebar/tiles/colors` |
-| Prozessdienst | Prozesse ausführen | `…/api/v1/process/<Projekt>/<Prozess>/start` (vom MCP nicht benutzt) |
+| Prozessdienst | Prozesse ausführen (bei uns Port …03) | `GET /api/v1/process`, `POST /api/v1/process/<Projekt>/<Prozess>/start`; siehe [Prozessdienst](#prozessdienst) |
 | Berichtsdienst | Laufberichte (bei uns Port …11) | `GET /api/v3/report?query=*&page=N`, `GET /api/v1/report/<transaction_id>`; siehe [Laufberichte](#laufberichte) |
 | Designer | nur die Oberfläche; die Dienstadressen stehen in ihrer `config.js` | |
 
@@ -49,6 +49,13 @@ Die Prozessor-Liste eines Moduls (also die Namen der Bausteine in einem Prozess)
 - **Einzelbericht:** `GET <Berichtsdienst>/api/v1/report/<transaction_id>` → `owner` (Benutzer, Rechner), `configuration` (Parameter der Feldverwaltung zur Laufzeit), `services` (enthält Zugangsdaten der Message-Queue im Klartext!), `steps[]` (`diagram_node_id`, `state`, `exit_port`, `processor_execution_time`, `messages[]` mit `time`, `level` Debug/Message/Warning/Error, `language_code`, `text` mit Platzhaltern `{0}`, `args[]`), `children[]` als volle Berichte, `process.layout.nodes[]` (`id`, `module_id`, `processor_id`).
 - **`Warning` ohne Warnmeldung:** kommt vor, wenn ein Schritt ohne Ausgang endet (`exit_port` leer, z. B. ein Prozessstarter am Ende ohne Nachfolger).
 - Das Token des Projektdienstes (admin) gilt auch am Berichtsdienst.
+
+## Prozessdienst
+
+- **Liste:** `GET <Prozessdienst>/api/v1/process` → `{projects:[{id, name, processes:[{id, db_id, name, version, links[]}]}]}`. Nur veröffentlichte Prozesse, mit eigenen IDs (nicht die des Designers); Namen und Projektname wie im Designer. `version` ist die veröffentlichte Version.
+- **Starten:** `POST <Prozessdienst>/api/v1/process/<Projektname>/<Prozessname>/start`, Namen URL-codiert (Leerzeichen, Doppelpunkt). Der Designer („Werkzeuge > Einen Prozess starten > Prozess ohne Datei ausführen“) schickt `Content-Type: application/x-www-form-urlencoded` mit dem Rumpf `{"fields":{},"data_fields":{},"variables":{}}`. Der Lauf erscheint im Berichtsdienst wie ein Trigger-Lauf. In `links` steht `start` als `GET`, der Designer nimmt `POST`.
+- Der Knopf ▷ im Designer ist etwas anderes: ein Testlauf im Designer (nur der erste Ausgang, erster Split), ohne Bericht im Berichtsdienst.
+- Ein Lauf erscheint im Berichtsdienst erst, wenn er fertig ist (bei uns: Start 01:40, Bericht erst nach dem Ende um 02:25). Fehlt ein Bericht, kann der Lauf also noch laufen.
 
 ## Full Export
 
