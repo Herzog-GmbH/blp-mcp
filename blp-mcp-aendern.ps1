@@ -62,12 +62,13 @@ function BausteinName($o, [string] $b) {
   if ($o.name) { $o.name } else { $BAUSTEINE[$b].text }
 }
 
-function Blp-Send([string] $Method, [string] $Url, [string] $Json, [string] $ContentType = "application/json; charset=utf-8") {
+function Blp-Send([string] $Method, [string] $Url, [string] $Json, [string] $ContentType = "application/json; charset=utf-8", [int] $TimeoutSec = 0) {
   for ($versuch = 1; $versuch -le 2; $versuch++) {
     try {
       $h = Header; $h["Content-Type"] = $ContentType
       # Rumpf als String (ein byte[] kaeme als Zahlenfolge an)
-      $r = Invoke-WebRequest -Uri $Url -Method $Method -Headers $h -Body $Json -UseBasicParsing @TLS
+      $zeit = @{}; if ($TimeoutSec -gt 0) { $zeit.TimeoutSec = $TimeoutSec }
+      $r = Invoke-WebRequest -Uri $Url -Method $Method -Headers $h -Body $Json -UseBasicParsing @TLS @zeit
       return [System.Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray())
     } catch {
       $code = $null; try { $code = [int] $_.Exception.Response.StatusCode } catch {}
@@ -682,6 +683,8 @@ Werkzeug "blp_move_process" ("Verschiebt Prozesse in einen anderen Prozessordner
   }
 } -Schreibt
 
+$START_WARTEN_SEK = 20
+
 # Veroeffentlichte Prozesse laut Prozessdienst (eigene IDs, Namen wie im Designer)
 function Prozessdienst-Prozesse {
   if (-not $PROZESSDIENST) { throw "Keine Adresse des Prozessdienstes: processUrl in der Konfiguration setzen (z. B. https://<server>:30003; leer = Port zwei ueber authUrl)." }
@@ -721,10 +724,19 @@ Werkzeug "blp_start_process" ("Startet einen veroeffentlichten Prozess einmal au
     $q = $plan.q
     $url = "$PROZESSDIENST/api/v1/process/$([Uri]::EscapeDataString($q.projekt))/$([Uri]::EscapeDataString($q.name))/start"
     $body = '{"fields":{},"data_fields":{},"variables":{}}'
-    $antwort = Blp-Send "POST" $url $body "application/x-www-form-urlencoded"
+    # Der Prozessdienst antwortet erst am Laufende (05.12.2026: 7 min). Nicht so lange blockieren:
+    # Nach kurzer Wartezeit gilt der Start als abgeschickt, der Lauf geht auf dem BLP weiter.
+    $gestartet = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+    try { $antwort = Blp-Send "POST" $url $body "application/x-www-form-urlencoded" $START_WARTEN_SEK }
+    catch {
+      if ("$($_.Exception.Message)" -notmatch "Timeout|timed out|canceled|abgebrochen") { throw }
+      return [ordered]@{ gestartet = "$($q.name) v$($q.version)"; gestartetUm = $gestartet
+        antwort = "Keine Antwort in $START_WARTEN_SEK s - normal: Der Prozessdienst antwortet erst, wenn der Lauf fertig ist. Der Lauf geht auf dem BLP weiter."
+        danach = "Ergebnis mit blp_reports (prozess '$($q.name)', seit gestartetUm); der Bericht erscheint erst nach dem Laufende." }
+    }
     $kurz = "$antwort"; if ($kurz.Length -gt 1500) { $kurz = $kurz.Substring(0, 1500) + " ..." }
     $erg = $null; try { $erg = $antwort | ConvertFrom-Json -Depth 20 } catch {}
-    [ordered]@{ gestartet = "$($q.name) v$($q.version)"; gestartetUm = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss"); antwort = $(if ($erg -and $kurz.Length -le 1500) { $erg } else { $kurz })
+    [ordered]@{ gestartet = "$($q.name) v$($q.version)"; gestartetUm = $gestartet; antwort = $(if ($erg -and $kurz.Length -le 1500) { $erg } else { $kurz })
       danach = "Lauf mit blp_reports pruefen (prozess '$($q.name)', seit gestartetUm). Lange Prozesse laufen nach dieser Antwort weiter." }
   }
 } -Schreibt
