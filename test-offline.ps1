@@ -126,6 +126,27 @@ Wirft { Wende (JObj $tab) @(@{ pfad = "tiles/[name=B]"; aktion = "verschieben" }
 Wirft { Wende (JObj $tab) @(@{ pfad = "name"; aktion = "verschieben"; wert = 0 }) } "Listenelement" "verschieben ohne Liste"
 Wirft { Wende (JObj $tab) @(@{ pfad = "tiles/[name=B]"; aktion = "verschieben"; wert = @{ vor = "[name=A]"; nach = "[name=C]" } }) } "vor: auswahl" "vor und nach zugleich"
 
+# Aus dem Paketstarter nur die Funktionen fuer den Aufbau des Eintrags laden.
+# Kein Zugriff auf die Einstellungen des Nutzers, keine Konfigurationsdatei anlegen.
+& {
+  $tokens = $null; $fehlerSyntax = $null
+  $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot "mcpb/mcpb-start.ps1"), [ref]$tokens, [ref]$fehlerSyntax)
+  Gleich $fehlerSyntax.Count 0 "Paketstarter parsebar"
+  foreach ($fn in $ast.EndBlock.Statements) {
+    if ($fn -is [Management.Automation.Language.FunctionDefinitionAst] -and $fn.Name -in "Umgebung","Nachbar","Schluessel","Schalter") {
+      . ([scriptblock]::Create($fn.Extent.Text))
+    }
+  }
+  $werte = @{ BLP_MCPB_AUTH_URL = "https://offline.invalid:40001"; BLP_MCPB_PROJECT_ID = "d1"
+    BLP_MCPB_AUTH_URL2 = "https://offline.invalid:50001"; BLP_MCPB_PROJECT_ID2 = "d2"; BLP_MCPB_CLIENT_PROJECT_ID2 = "c2"
+    BLP_MCPB_PROCESS_PROJECT_ID2 = "p2"; BLP_MCPB_PROCESS_URL2 = "https://process.invalid" }
+  function Wert([string]$name) { $werte[$name] }
+  $u1 = (Umgebung "" "Probe").wert; $u2 = (Umgebung "2" "Probe2").wert
+  Gleich @($u1.projectId,$u1.clientProjectId,$u1.processProjectId,$u1.processUrl) @("d1","","","https://offline.invalid:40003") "Paket mit Standardadressen"
+  Gleich @($u2.projectId,$u2.clientProjectId,$u2.processProjectId,$u2.processUrl) @("d2","c2","p2","https://process.invalid") "Paket mit eigener Zuordnung"
+  Gleich ($u1.allowChanges -or $u2.allowChanges) $false "Paket ohne Aenderungsfreigabe"
+}
+
 # ---------- 3. Server ohne Konfiguration ----------
 
 $cfg = Join-Path ([IO.Path]::GetTempPath()) "blp-mcp-offline-gibt-es-nicht.json"
@@ -157,7 +178,21 @@ try {
   Gleich $cf.annotations.readOnlyHint $false "blp_create_folder ist schreibend markiert"
   Gleich @($cf.inputSchema.required) @("name") "blp_create_folder Pflichtfelder"
   Gleich @($cf.inputSchema.properties.art.enum) @("server", "client", "teilprozess", "vorlage") "blp_create_folder Arten"
+  Gleich @(($tools | Where-Object name -eq "blp_reports").inputSchema.properties.zeitbezug.enum) @("start","ende","ueberlappung") "Zeitfenster der Berichte"
+  foreach ($n in "blp_probe_identity","blp_probe_dialog") {
+    $probe = $tools | Where-Object name -eq $n
+    Gleich $probe.annotations.readOnlyHint $false "$n schreibt"
+    Gleich $probe.inputSchema.additionalProperties $false "$n nimmt keine Zusatzfelder"
+  }
+  $tk = $tools | Where-Object name -eq "blp_start_tile"
+  Gleich $tk.annotations.readOnlyHint $false "Kachelstart ist schreibend markiert"
+  Gleich @($tk.inputSchema.required) @("tabId","kachelId","datei") "Kachelstart Pflichtfelder"
+  Gleich $tk.inputSchema.additionalProperties $false "Keine freien Kachelparameter"
   $sp = $tools | Where-Object name -eq "blp_start_process"
+  Gleich $sp.inputSchema.properties.datei.type "string" "PDF per Dateiname"
+  foreach ($n in "blp_client_selection","blp_process_status","blp_report_timeline","blp_dataquery_count") {
+    Gleich (($tools | Where-Object name -eq $n).annotations.readOnlyHint) $true "$n liest nur"
+  }
   Gleich $sp.annotations.readOnlyHint $false "blp_start_process ist schreibend markiert"
   Gleich @($sp.inputSchema.required) @("prozess") "blp_start_process Pflichtfelder"
   $mp = $tools | Where-Object name -eq "blp_move_process"
@@ -174,5 +209,9 @@ try {
 } catch { $script:Fehler++; Write-Host "FEHLER Serverteil: $_" -ForegroundColor Red }
 finally { $pr.StandardInput.Close(); if (-not $pr.WaitForExit(30000)) { $pr.Kill() } }
 
+& pwsh -NoLogo -NoProfile -File (Join-Path $PSScriptRoot "test-dienste.ps1")
+if ($LASTEXITCODE) { $script:Fehler++ }
+& pwsh -NoLogo -NoProfile -File (Join-Path $PSScriptRoot "test-transport.ps1")
+if ($LASTEXITCODE) { $script:Fehler++ }
 Write-Host ("{0} ok, {1} Fehler" -f $script:Gut, $script:Fehler) -ForegroundColor $(if ($script:Fehler) { "Red" } else { "Green" })
 exit $script:Fehler

@@ -428,3 +428,44 @@ Werkzeug "blp_dataquery" ("Zeigt Datenabfragen mit Inhalt: SQL-Text, Feldzuordnu
     $o })
   [ordered]@{ addins = $liste; hinweis = "Einzelheiten mit abfrage (z. B. 'ERP-Database.ERP_Customer'); aendern mit blp_change baustein=dataquery." }
 }
+
+# Nur explizit lokal freigegebene Reader. Nie SQL oder beliebige Endpunkte annehmen.
+Werkzeug "blp_dataquery_count" "Nur test: Zeilenzahl eines in testReaders erlaubten, veroeffentlichten Readers mit allen exakten Bedingungen. Keine Zeilendaten." @{
+  abfrage = @{ type = "string" }
+  bedingungen = @{ type = "object"; minProperties = 1; maxProperties = 5; additionalProperties = @{ type = "string" } }
+} @("abfrage","bedingungen") {
+  param($a)
+  if ($UMGEBUNG_NAME -cne "test" -or $a.abfrage -isnot [string] -or -not $a.abfrage.Trim() -or $a.abfrage -cnotin $K.testReaders) {
+    throw "Nur lokal in testReaders erlaubte Testabfragen."
+  }
+  $werte = $a.bedingungen
+  if ($werte -isnot [Collections.IDictionary] -or $werte.Count -notin 1..5) { throw "1 bis 5 exakte Bedingungen erforderlich." }
+  foreach ($wert in $werte.Values) {
+    if ($wert -isnot [string] -or $wert -cnotmatch '\A[\p{L}\d][\p{L}\d. /,-]{0,63}\z') { throw "Nur kurze exakte Werte ohne Platzhalter." }
+  }
+  $j = DienstJson "$CLIENT/api/v1/project"
+  $p = ClientProjekt $(if ($j.projects) { $j.projects } else { $j })
+  $basis = "$CLIENT/api/v1/project/$($p._id)/dataquery"
+  $wahl = @(foreach ($modul in @(L (DienstJson $basis).result)) {
+    foreach ($q in @(L $modul.items)) {
+      if ($q.name -eq $a.abfrage) { @{ modul = $modul; q = $q } }
+    }
+  })
+  if ($wahl.Count -ne 1 -or $wahl[0].q.type -cne "reader" -or $wahl[0].q.name -cne $a.abfrage -or
+      $wahl[0].modul._project -cne $p._id -or -not $wahl[0].q.module) { throw "Kein eindeutiger Reader im Client-Projekt." }
+  $q = $wahl[0].q; $modul = $wahl[0].modul
+  $namen = @(L $q.condition_fields | ForEach-Object { $_.name })
+  if ($namen.Count -ne $werte.Count -or @($namen | Select-Object -Unique).Count -ne $namen.Count) { throw "Alle Bedingungsfelder genau einmal angeben." }
+  $felder = @(foreach ($n in $namen) {
+    if ($n -cnotin $werte.Keys) { throw "Bedingungsfelder stimmen nicht ueberein." }
+    @{ name = $n; value = $werte[$n] }
+  })
+  $url = "$basis/$(DienstId $modul.module_id)/$(DienstId $modul.addin_id)/execute"
+  $body = JStr @{ name = $q.name; module = $q.module; condition_fields = $felder }
+  try {
+    $r = Invoke-WebRequest -Method POST -Uri $url -Headers (Header) -ContentType "application/json; charset=utf-8" -Body $body @TLS -MaximumRedirection 0 -MaximumRetryCount 0 -ConnectionTimeoutSeconds 10 -OperationTimeoutSeconds 10
+    $rows = (JObj ([Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()))).result.rows
+    if ($rows -isnot [array]) { throw "Format" }
+    [ordered]@{ anzahl = $rows.Count; bedingungen = $felder.Count }
+  } catch { throw "Reader-Test fehlgeschlagen oder Antwort unvollstaendig. Keine Rohdaten ausgegeben." }
+}

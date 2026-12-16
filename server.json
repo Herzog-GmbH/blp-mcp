@@ -8,12 +8,12 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/Herzog-GmbH/blp-mcp",
-  "version": "0.12.0",
+  "version": "0.15.0",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/Herzog-GmbH/blp-mcp/releases/download/v0.12.0/blp-mcp-0.12.0.mcpb",
-      "fileSha256": "24e04c1ebe3fedfe732c7921eb37cba40bf14e48c8fccb06c50b813d843dfcb6",
+      "identifier": "https://github.com/Herzog-GmbH/blp-mcp/releases/download/v0.15.0/blp-mcp-0.15.0.mcpb",
+      "fileSha256": "3169d2f5dc1f8189a2fd953d69a73eb7c2362e9060b0c3da44cfbc93898eb5f0",
       "transport": {
         "type": "stdio"
       }

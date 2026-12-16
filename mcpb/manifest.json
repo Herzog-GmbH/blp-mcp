@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "blp-mcp",
   "display_name": "BLP-MCP-Server",
-  "version": "0.12.0",
+  "version": "0.15.0",
   "description": "ACTIWARE Business Logic Provider (ELO-Sidebar) für die KI: Prozesse, Objekte, Tabs, Kacheln, Rollen lesen und gezielt ändern, mit Vorschau und Freigabe; Laufberichte und Suche im ganzen Projekt.",
   "long_description": "Ein MCP-Server für den **BLP (ACTIWARE Business Logic Provider)**, das Werkzeug, mit dem ihr die Sidebar eures ELO-Clients baut. Er spricht dieselbe REST-API wie der Web-Designer und meldet sich mit einem Konto an, das Designer-Rechte hat (oft der BLP-eigene admin).\n\n**Zwei Umgebungen:** In den Einstellungen tragt ihr Umgebung 1 (z. B. Test) und optional Umgebung 2 (z. B. Produktiv) ein, jede mit eigenen Adressen, Projekt-ID, Zugangsdatei und eigenem Schalter fürs Ändern. Jedes Werkzeug hat dann den Parameter `umgebung`, ohne Angabe gilt Umgebung 1.\n\n**Adressen:** Identity-Dienst (Anmeldung) ist Pflicht. Projektdienst und Client-Dienst leer lassen, wenn sie auf demselben Server einen bzw. acht Ports über dem Identity-Dienst liegen (…01 → …02 und …09).\n\n**Zugangsdaten** stehen nie in den Einstellungen. Nach dem ersten Einschalten fragt ihr die KI nach `blp_whoami`: Fehlen die Zugangsdaten, nennt die Antwort den genauen Befehl, z. B.\n\n`pwsh -File \"…\\Set-BlpCredential.ps1\" -Umgebung test`\n\nDen führt ihr einmal je Umgebung selbst in einer Konsole aus. Das Skript liegt im Ordner der Erweiterung, fragt Benutzer und Passwort verdeckt ab, verschlüsselt sie per DPAPI für euer Windows-Konto und zeigt nach der Anmeldung die Projekte mit ID. Alternativ eine vorhandene Zugangsdatei in den Einstellungen wählen.\n\n**Voraussetzungen:** Windows 10/11 mit PowerShell 7.5 oder neuer (`pwsh` im PATH, z. B. `winget install Microsoft.PowerShell`), BLP mit Web-Designer (getestet mit BLP 6).\n\n**Ändern** ist je Umgebung aus, bis ihr es einschaltet. Jede Änderung kommt zuerst als Vorschau (bisher/neu) und läuft nur mit einem Freigabe-Code, vorher wird gesichert. Veröffentlichen macht ein Mensch im Designer.\n\nKein Produkt der ACTIWARE GmbH oder der ELO Digital Office GmbH. Business Logic Provider ist ein Produkt der ACTIWARE GmbH, ELO ist eine Marke der ELO Digital Office GmbH.",
   "author": {
@@ -29,6 +29,9 @@
         "BLP_MCPB_NAME": "${user_config.name}",
         "BLP_MCPB_AUTH_URL": "${user_config.auth_url}",
         "BLP_MCPB_PROJECT_ID": "${user_config.project_id}",
+        "BLP_MCPB_PROCESS_PROJECT_ID": "${user_config.process_project_id}",
+        "BLP_MCPB_CLIENT_PROJECT_ID": "${user_config.client_project_id}",
+        "BLP_MCPB_PROCESS_URL": "${user_config.process_url}",
         "BLP_MCPB_PROJECT_URL": "${user_config.project_url}",
         "BLP_MCPB_CLIENT_URL": "${user_config.client_url}",
         "BLP_MCPB_REPORT_URL": "${user_config.report_url}",
@@ -37,6 +40,9 @@
         "BLP_MCPB_NAME2": "${user_config.name2}",
         "BLP_MCPB_AUTH_URL2": "${user_config.auth_url2}",
         "BLP_MCPB_PROJECT_ID2": "${user_config.project_id2}",
+        "BLP_MCPB_PROCESS_PROJECT_ID2": "${user_config.process_project_id2}",
+        "BLP_MCPB_CLIENT_PROJECT_ID2": "${user_config.client_project_id2}",
+        "BLP_MCPB_PROCESS_URL2": "${user_config.process_url2}",
         "BLP_MCPB_PROJECT_URL2": "${user_config.project_url2}",
         "BLP_MCPB_CLIENT_URL2": "${user_config.client_url2}",
         "BLP_MCPB_REPORT_URL2": "${user_config.report_url2}",
@@ -68,6 +74,24 @@
       "type": "string",
       "title": "Umgebung 1: Projekt-ID",
       "description": "24-stellige ID des Designer-Projekts. Unbekannt? Leer lassen: Set-BlpCredential.ps1 zeigt nach der Anmeldung die Projekte mit ID.",
+      "required": false
+    },
+    "process_project_id": {
+      "type": "string",
+      "title": "Umgebung 1: Projekt-ID am Prozessdienst (optional)",
+      "description": "Nur bei abweichender Kennung. Mit blp_published und prozessdienst=true vergleichen.",
+      "required": false
+    },
+    "client_project_id": {
+      "type": "string",
+      "title": "Umgebung 1: Projekt-ID am Client-Dienst (optional)",
+      "description": "Nur bei abweichender Kennung. Vorher mit blp_published vergleichen.",
+      "required": false
+    },
+    "process_url": {
+      "type": "string",
+      "title": "Umgebung 1: Prozessdienst (optional)",
+      "description": "Leer lassen, wenn er zwei Ports über dem Identity-Dienst liegt.",
       "required": false
     },
     "project_url": {
@@ -117,6 +141,24 @@
       "type": "string",
       "title": "Umgebung 2: Projekt-ID",
       "description": "24-stellige ID des Designer-Projekts der zweiten Umgebung.",
+      "required": false
+    },
+    "process_project_id2": {
+      "type": "string",
+      "title": "Umgebung 2: Projekt-ID am Prozessdienst (optional)",
+      "description": "Nur bei abweichender Kennung. Mit blp_published und prozessdienst=true vergleichen.",
+      "required": false
+    },
+    "client_project_id2": {
+      "type": "string",
+      "title": "Umgebung 2: Projekt-ID am Client-Dienst (optional)",
+      "description": "Nur bei abweichender Kennung. Vorher mit blp_published vergleichen.",
+      "required": false
+    },
+    "process_url2": {
+      "type": "string",
+      "title": "Umgebung 2: Prozessdienst (optional)",
+      "description": "Leer lassen, wenn er zwei Ports über dem Identity-Dienst liegt.",
       "required": false
     },
     "project_url2": {
@@ -182,6 +224,13 @@
   },
   "tools": [
     { "name": "blp_whoami", "description": "Umgebung, Projekt, angemeldeter Benutzer, Designer-Rechte, ob Ändern frei ist" },
+    { "name": "blp_process_status", "description": "Veröffentlichte Version mit Designer und optionalem Auswahlpfad vergleichen" },
+    { "name": "blp_client_selection", "description": "Veröffentlichten Auswahlpfad und passende Kacheln unter dem BLP-Konto lesen" },
+    { "name": "blp_report_timeline", "description": "Laufzeiten, Pausen, HTTP-Schritte und Warnungen je Bericht ohne Nutzdaten" },
+    { "name": "blp_dataquery_count", "description": "Ergebniszahl explizit erlaubter Reader im Testprojekt" },
+    { "name": "blp_module_install", "description": "Lokales Modulpaket nach Vorschau importieren" },
+    { "name": "blp_desktop_plugins", "description": "Installierte Desktop-Plug-ins lesen" },
+    { "name": "blp_smartsearch_commands", "description": "Menübefehle der Suchprofile lesen" },
     { "name": "blp_processes", "description": "Alle Prozesse (Server, Client, Sub, Vorlagen)" },
     { "name": "blp_process", "description": "Prozess mit Knoten, Bausteinen, Parametern, Verbindungen" },
     { "name": "blp_objects", "description": "Geschäftsobjekte" },
@@ -189,7 +238,7 @@
     { "name": "blp_tabs", "description": "Sidebar-Tabs" },
     { "name": "blp_tab", "description": "Sidebar-Tab mit allen Kacheln" },
     { "name": "blp_fields", "description": "Feldverwaltung: Parameter, Variablen, Datenfelder" },
-    { "name": "blp_reports", "description": "Laufberichte: Läufe je Zeitraum, auffällige Läufe, Einzelbericht mit Schritten und Meldungen" },
+    { "name": "blp_reports", "description": "Laufberichte nach Start, Ende oder Überschneidung, auffällige Läufe und Einzelbericht mit Schritten und Meldungen" },
     { "name": "blp_search", "description": "Text im ganzen Projekt suchen (Full Export, nur im Speicher), mit Pfaden für blp_change" },
     { "name": "blp_triggers", "description": "Zeitplan-Trigger: Prozess, Zeitplan als Satz, aktiv oder aus" },
     { "name": "blp_roles", "description": "Rollen und Situationen mit Tabs und Kacheln" },
@@ -206,7 +255,10 @@
     { "name": "blp_create_trigger", "description": "Zeitplan-Trigger anlegen (Vorschau, Freigabe)" },
     { "name": "blp_create_folder", "description": "Prozessordner anlegen (Vorschau, Freigabe)" },
     { "name": "blp_move_process", "description": "Prozesse in einen anderen Ordner verschieben (Vorschau, Freigabe)" },
-    { "name": "blp_start_process", "description": "Veröffentlichten Prozess einmal auf dem Prozessdienst starten (Vorschau, Freigabe)" },
+    { "name": "blp_start_process", "description": "Echter Direktstart nach Vorschau, optional mit synthetischer Test-PDF" },
+    { "name": "blp_start_tile", "description": "Test-PDF nach Vorschau über den Cache bis zur Antwort der veröffentlichten Kachel senden" },
+    { "name": "blp_probe_identity", "description": "Identitätsvergleich beim Start eines leeren Clientprozesses im Test" },
+    { "name": "blp_probe_dialog", "description": "Im Test Kachel und Clienttransaktion bis zum Datei-Upload ohne Fortsetzung prüfen" },
     { "name": "blp_images", "description": "Bildpaket mit Containern und Bildern" },
     { "name": "blp_image_upload", "description": "PNG ins Bildpaket laden und zuweisen (Vorschau, Freigabe)" },
     { "name": "blp_image_remove", "description": "Bilder aus dem Bildpaket nehmen (Vorschau, Freigabe)" },

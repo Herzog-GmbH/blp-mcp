@@ -6,7 +6,7 @@
 
 [![PowerShell 7](https://img.shields.io/badge/PowerShell-7.5%2B-5391fe)](#kompatibilität)
 [![MCP stdio](https://img.shields.io/badge/MCP-stdio-6f42c1)](https://modelcontextprotocol.io/)
-[![32 Werkzeuge](https://img.shields.io/badge/Werkzeuge-32-2ea44f)](#werkzeuge)
+[![45 Werkzeuge](https://img.shields.io/badge/Werkzeuge-45-2ea44f)](#werkzeuge)
 [![Zweistufige Freigabe](https://img.shields.io/badge/%C3%84ndern-Vorschau%20%2B%20Freigabe-e36209)](#so-läuft-eine-änderung)
 <br>
 [![Windows](https://img.shields.io/badge/Plattform-Windows-0078d4)](#kompatibilität)
@@ -109,6 +109,8 @@ Das Paket schreibt die Einstellungen bei jedem Start nach `%LOCALAPPDATA%\blp-mc
 | Schlüssel | Bedeutung |
 |---|---|
 | `environments.<name>` | je Umgebung `authUrl` (Identity), `projectUrl` (Projektdienst), `clientUrl` (Client-Dienst), `projectId`, `credentialFile`, `allowChanges`, optional `label`, `skipCertificateCheck`, `reportUrl` (Berichtsdienst, sonst Port +10), `processUrl` (Prozessdienst, sonst Port +2) und `reportUrl` (Berichtsdienst für `blp_reports`; ohne Angabe der Port zehn über dem Identity-Dienst, `…01` → `…11`) |
+| `clientProjectId`, `processProjectId` | Optional je Umgebung, wenn die Dienstkennung von `projectId` abweicht. Vor der Zuordnung die Namen und IDs mit `blp_published` und `{"pruefen":false,"prozessdienst":true}` vergleichen. |
+| `testReaders` | Liste exakter Namen freigegebener Leseabfragen in der Umgebung `test`. Standard leer. |
 | `defaultEnvironment` | Umgebung ohne Startschalter; andere mit `-Umgebung <name>`, mehrere mit `-Umgebung test,produktiv` |
 | `allowChanges` | ändernde Werkzeuge frei (Standard in der Vorlage: Test ja, Produktiv nein). Überschreiben nur bewusst mit `-AendernErlauben`, das geht nur mit einer Umgebung |
 | `skipCertificateCheck` | nur für selbstsignierte Zertifikate, die der Rechner nicht kennt |
@@ -135,6 +137,10 @@ Zugangsdaten stehen **nie** in der Konfiguration, sondern in der DPAPI-Datei aus
 | `blp_dataquery` | Datenabfragen mit Inhalt: SQL-Text, Feldzuordnung, Schalter, Quelle und Anmeldeprofil (SQL/OleDb), Teilabfragen und Spalten (GroupQueries), mit Pfaden zum Ändern; ohne `abfrage` die Übersicht je Add-in; Verbindungszeichenfolgen ausgeblendet |
 | `blp_selection` | Auswahlbaum des Clients (`client/selection`): Bereich › Dokument › Prozess › Felder, je Bereich ob sortiert |
 | `blp_images` | Bildpaket: Container mit Bildern; mit `bild` auch, wo ein Bild benutzt wird |
+| `blp_process_status` | Veröffentlichte Version mit frischem Designer-Stand vergleichen. Optional `auswahl` am Client-Dienst gegenprüfen. |
+| `blp_client_selection` | Einen veröffentlichten Pfad wie `Einkauf;Rechnung` und passende Prozessstarter lesen. |
+| `blp_report_timeline` | Ein bis fünf Berichts-IDs in `berichte`. Start in UTC, Dauer, Abstand zu vorherigen Geschwistern, HTTP-Schritte und Warnungen aller Ebenen ohne Nutzdaten. |
+| `blp_dataquery_count` | Nur im Testprojekt. Einen freigegebenen Reader mit allen Bedingungen ausführen und ausschließlich die Anzahl der Zeilen und Bedingungen zurückgeben. |
 | `blp_published` | letzte Veröffentlichung am Client-Dienst und welche Bausteine danach gespeichert wurden (Prozesse, Objekte, Tabs, Rollen, Suchprofile, Trigger, Auswahlbaum, Feldverwaltung), also noch nicht in der Sidebar sind |
 | `blp_read_path` | Wert an einem Pfad lesen (zum Vorbereiten einer Änderung) |
 | `blp_get` | beliebiger lesender GET am Projekt- oder Client-Dienst (nur Pfade, keine fremden Adressen) |
@@ -165,10 +171,47 @@ Namen findet der Server tolerant: ID, exakter Name oder Anzeigetext, dann „Nam
 | `blp_create_trigger` | neuer Zeitplan-Trigger für einen Prozess: täglich oder wöchentlich, Zeitfenster, Wiederholung, aus oder an; Triggerliste wird vorher gesichert |
 | `blp_create_folder` | neuer Prozessordner (Server, Client, Teilprozess oder Vorlage), z. B. ein eigener Ordner je Projekt |
 | `blp_move_process` | bis zu 20 Prozesse in einen anderen Ordner derselben Art verschieben; je Prozess Sicherung, checkout, speichern, commit. ID und Trigger bleiben |
-| `blp_start_process` | einen veröffentlichten Prozess einmal auf dem Prozessdienst starten, wie im Designer „Werkzeuge > Einen Prozess starten > Prozess ohne Datei ausführen“. Vorschau mit veröffentlichter Version, Designer-Stand und Triggern; echter Lauf, danach `blp_reports` |
+| `blp_start_process` | Einen veröffentlichten Prozess direkt starten. Nur exakter Name oder Dienst-ID. Optional eine synthetische PDF im Testprojekt. Vorschau, Freigabe und einmaliger Versand. |
+| `blp_start_tile` | Eine synthetische Test-PDF nach Vorschau über den Datei-Cache bis zur Kachelantwort senden. Kein Öffnen oder Fortsetzen des Dialogs. |
+| `blp_probe_identity` | Einmalig einen leeren Test-Clientprozess starten und die zurückgegebenen Identitätsmerkmale vergleichen. |
+| `blp_probe_dialog` | Eine synthetische PDF über Kachel und Ablageclient bis zum wartenden Upload prüfen. Kein Fortsetzen des Prozesses. |
 | `blp_image_remove` | Bilder aus einem Container nehmen; verweigert, solange sie noch benutzt werden; `endgueltig` löscht auch die Datei |
 
 Bewusst **nicht** dabei: Veröffentlichen, Löschen ganzer Bausteine.
+
+### Direktstart mit einer Test-PDF
+
+**Stand 0.13.1** Beim zweiten Test mit BLP 6 meldete die Startantwort für den leeren Clientprozess `Done`, eine Datei und null ausgeführte Bausteine. Der Einzelbericht blieb leer (HTTP 204). Ein Direktstart hat alle Wirkungen des Prozesses. Vor dem ersten Test ein isoliertes Ziel ohne externe Folgewirkungen wählen.
+
+1. `blp_whoami` und `blp_process_status` mit dem exakten Prozessnamen prüfen. Der Server vergleicht die Projekt-ID des jeweiligen Dienstes und den technischen Projektnamen. Abweichende Dienstkennungen vorab in der lokalen JSON-Konfiguration oder in den Paketeinstellungen je Umgebung zuordnen. Leere Felder verwenden die Projekt-ID des Designers.
+2. Nur eine künstliche Testdatei mit einfachem ASCII-Namen unter `dataDir\start-pdf` bereitstellen. Standard ist `%LOCALAPPDATA%\blp-mcp\start-pdf`. Keine Unterordner, Verweise oder Netzpfade. Höchstens 20 MiB. Geprüft werden PDF-Kopf, Dateiende und Querverweis. Das ersetzt keine inhaltliche Prüfung der Datei.
+3. `blp_start_process` mit `{"prozess":"Beispielprozess","datei":"probe.pdf"}` aufrufen. Der PDF-Weg setzt die Umgebung `test` und ausdrücklich `allowChanges: true` voraus. Ohne `datei` bleibt der bisherige Start per POST möglich.
+4. Dem Menschen die vollständige Vorschau mit Konto, Dienst, Projekt, Prozess, veröffentlichter Version, Größe und SHA-256 zeigen. Erst nach konkreter Zustimmung dieselben Argumente mit `freigabe` ergänzen. Der zweite Aufruf liest den Stand erneut. Er sendet die geprüften Bytes unter dem neutralen Namen `test.pdf`. Der BLP erhält weder einen frei gesetzten Benutzer noch einen eigenen Startcontainer.
+5. `startantwort.dateien` mit der erwarteten Anzahl vergleichen. `prozessStatus`, `prozessStatusCode` und `ausgefuehrteBausteine` erscheinen nur bei passenden Angaben im Rücklauf. Die Transaktion mit `blp_report_timeline` prüfen. `ohneBericht` zählt leere Antworten, `verfuegbar: false` kennzeichnet sie je Transaktion. Ohne bestätigte ID den Zeitraum in `blp_reports` kontrollieren. **Bei Zeitüberschreitung, fehlendem Bericht oder unklarer Antwort keinen zweiten Start auslösen.** Der Bericht kann erst nach Laufende erscheinen.
+
+Die lokale Datei unter `dataDir\start-sperren` reserviert Ziel und PDF-Inhalt atomar vor dem Versand. Die Sperre bleibt auch nach Neustart, Fehler oder verlorener Antwort bestehen. Ein anderer Dateiname umgeht sie nicht. Sie gilt innerhalb dieses Datenverzeichnisses und schützt nicht vor externen Triggern, anderen Rechnern oder Starts im Designer. Der MCP bietet keine automatische Entsperrung.
+
+`blp_client_selection` zeigt die Sicht des angemeldeten BLP-Kontos. Ein direkter PUT prüft weder den Datei-Cache und die Tab-Aktion der Sidebar noch die Übergabe an einen Dialog. Ein Windows-Platzhalter wie `[DAT.Username]` kann eine andere Person bezeichnen. Die drei Wege müssen getrennt abgenommen werden.
+
+### Kachelstart bis zur Antwort
+
+1. Im Testsystem mit `blp_client_selection` die veröffentlichte Auswahl prüfen. Für eine passende Kachel `tabId` und `id` ablesen. Ein fehlendes `include` ergibt `eingeschlossen: null`, solange kein Knoten ausdrücklich ausgeschlossen ist. Die Sicht der jeweiligen Rolle und Situation bleibt separat zu prüfen.
+2. Eine neue künstliche PDF wie beim Direktstart bereitstellen. `blp_start_tile` zuerst nur mit `{"tabId":"<Tab-ID>","kachelId":"<tile_id>","datei":"probe.pdf"}` aufrufen. Die Vorschau liest Metadaten und lokale Bytes. Es gibt keinen Upload und keine Reservierung.
+3. BLP-Konto, Umgebung, Dienst, Projekt, Stand, Tab, Kachel, Auswahl, Clientprozess, Version, PDF-Größe und SHA-256 vom Menschen bestätigen lassen. Der Server akzeptiert nur eine sichtbare, clientseitige Core-Aktion mit Drag-and-drop, ohne Bedingung, Automatik, Fremdziel oder Zusatzfelder im Starter. Der veröffentlichte Prozess muss zum Clientprozess im Designer passen. Nur `test` mit ausdrücklich aktiviertem `allowChanges` und HTTPS-Diensten ist zugelassen.
+4. Nach Zustimmung dieselben Argumente um `freigabe` ergänzen. Sie gilt fünf Minuten und einmal in derselben Sitzung. Bei Ablauf neue Vorschau holen und `pruefwert` vergleichen. Bei Änderungen erneut Zustimmung einholen. Die Freigabe ist zusätzlich an die BLP-Anmeldung gebunden.
+5. Die erste Sendung legt die PDF als `test.pdf` im Client-Cache ab. Nur für genau die bestätigte Datei folgt eine Tabaktion. `cacheBestaetigt`, `aktionVersucht`, HTTP-Status und die Merkmale in `kachelantwort` getrennt prüfen. Der MCP beendet den Versuch nach der Antwort. Er öffnet keinen Dialog und ruft weder einen Prozess noch eine Fortsetzung auf.
+
+Die Aktion kann serverseitige Wirkungen haben. Die Datei kann im Cache verbleiben. Der MCP sendet keine Löschanfrage. Bereits vor dem Upload wird die PDF für das Ziel unter `start-sperren` reserviert. Bei unklarer Antwort, fehlender Bildschirmmeldung oder Zeitüberschreitung **nicht erneut senden**. Eine identische PDF kann bei manuellem Wiederholen einen zweiten Vorgang erzeugen.
+
+### Identität und Datei im wartenden Dialog prüfen
+
+Beide Werkzeuge sind echte Testläufe. Vorher mit dem Menschen Ziel, Konto, Version und Umfang abgleichen. Nur in `test` mit ausdrücklich aktivem `allowChanges` und HTTPS. Für jeden Lauf die eigene Vorschau einholen und dieselben Argumente nach Zustimmung um die einmalige `freigabe` ergänzen. Die Freigabe für eine Kachelantwort allein berechtigt nicht zur Dialogprobe.
+
+- `blp_probe_identity` mit `{"prozess":"Leerer Testprozess"}` akzeptiert ausschließlich einen veröffentlichten Clientprozess mit genau einem Startknoten ohne Verbindungen. Keine Datei, Benutzervorgabe oder Zusatzfelder. Die lokale Sperre gilt für dieses Ziel und diese Prozessversion. Eine Antwort ohne `Username` lässt die Identitätsfrage offen.
+- `blp_probe_dialog` mit `{"tabId":"<Tab-ID>","kachelId":"<tile_id>","datei":"neue-probe.pdf"}` beginnt mit einer neuen synthetischen Testdatei. Es enthält den Kachelaufruf. Für dieselbe PDF **nicht vorher** `blp_start_tile` ausführen. Beide Werkzeuge verwenden dieselbe lokale Dateisperre. Die Cache-Kennungen bleiben nur im laufenden Aufruf verfügbar.
+- Der Dialogtest prüft die veröffentlichte Kette `Start → File Upload → Process Starter`. Nur bei passender Kachelantwort und Dateiprüfsumme startet er die Clienttransaktion. Erst nach Bestätigung von Wartestatus und Uploadformular überträgt er die PDF in den zugehörigen Prozess-Cache und liest diese Datei zur Kontrolle zurück. Die Antwort muss `clientHashPasst` und `prozessHashPasst` mit `true` ausweisen. Die lokalen Bytes werden über SHA-256 und Größe verglichen.
+- Die Probe öffnet kein Fenster und hält **vor der Prozessfortsetzung** an. Sie sendet kein `continue`, keine Abbruchanforderung und keinen Löschauftrag. Eine offene Testtransaktion und Cachedateien können verbleiben. Die Transaktions-ID für die Zuordnung aufbewahren. Keinen weiteren Lauf zur Kontrolle auslösen.
+- `identitaet.ownerUsername` vergleicht den gemeldeten Besitzer mit dem BLP-Konto. `identitaet.datUsername` bewertet ausschließlich ein zurückgegebenes Datenfeld. Das Werkzeug meldet eine Übereinstimmung, Abweichung, Widerspruch oder fehlende Angaben. Es gibt keine fremden Benutzernamen aus. Ein angemeldetes BLP-Konto belegt weder die Windows-Identität noch die spätere ELO-Zuordnung.
 
 ### Modulkonfiguration
 
@@ -194,6 +237,8 @@ Anders als bei den übrigen Bausteinen:
 
 ### Datenabfragen
 
+`blp_dataquery_count` nimmt etwa `{"abfrage":"Beispiel","bedingungen":{"Nummer":"123","Jahr":"2026"}}`. Nur im Test und mit lokal gesetztem `testReaders` in der JSON-Konfiguration. Der veröffentlichte Eintrag muss eindeutig sein und den Typ `reader` tragen. Zulässig sind ein bis fünf exakte Bedingungen mit kurzen Werten ohne Platzhalter. Keine freie SQL-Eingabe. Der Dienst liefert Ergebniszeilen an den Server, der sie im Speicher zählt. Vor der Freigabe des Namens prüfen, dass die Abfrage rein lesend und die Ergebnismenge klein ist.
+
 Die SQL-, OleDb- und Gruppenabfragen (und die Abfragen der Add-ins IX Query, OData, SAP SOAP) liegen je Add-in unter `dataquerymanager/<Modul-ID>/<Add-in-ID>`, nicht in der Modulkonfiguration. `blp_dataquery` zeigt eine Abfrage samt Pfaden, `blp_change` mit `baustein: dataquery` und `objekt` = Add-in (`SQL`, `GroupQueries`, …) ändert sie:
 
 ```json
@@ -210,10 +255,12 @@ Es gilt dasselbe wie bei der Modulkonfiguration: kein checkout und kein undo, Si
 ```text
 blp_reports  seit: "05:40"                     → Anzahl je Prozess, Status, auffällige Läufe mit transaction_id
 blp_reports  seit: "4h", prozess: "Rechnung", alle: true
+blp_reports  seit: "13:15", bis: "13:20", zeitbezug: "ende", alle: true
 blp_reports  bericht: "<transaction_id>", suche: "srv-alt"
 ```
 
 - `seit`/`bis`: `05:40` (heute), `2026-11-12 05:40`, `4h`, `30m`, `2d`; ohne Angabe die letzten 24 Stunden. Zeiten in der Antwort in Ortszeit, der Dienst selbst liefert UTC.
+- `zeitbezug` prüft den Hauptlauf. `start` ist der Standard. `ende` findet auch früh geöffnete Dialoge, `ueberlappung` jeden Lauf mit Schnitt zum Zeitfenster. Beide Grenzen zählen mit. Bei den beiden neuen Modi umfasst die Suche die letzten 60 Seiten mit Starts bis zur Obergrenze. `gekuerzt` warnt vor Lücken bei älteren Starts. Bei `alle: true` erscheinen beide Zeiten. Ohne Endzeit gilt Start plus Dauer in Millisekunden. `ohneEndzeit` zählt vor dem Prozessfilter ausgelassene Läufe ohne verwertbares Ende. Ein Bericht kann erst nach Laufende erscheinen.
 - Kind-Läufe mit `Warning` werden nur gezählt (manche Container-Prozesse haben sie immer), `kinderWarnungen: true` zeigt sie einzeln.
 - Der Einzelbericht nennt bei `Warning` ohne Warnmeldung die Schritte, die ohne Ausgang endeten – das ist meist der Grund.
 - Der Bericht enthält die Zugangsdaten der Message-Queue; sie erscheinen wie alle Geheimnisse als `***`. Berichte bleiben 28 Tage.
@@ -313,7 +360,7 @@ Format, Beispiele und Fallen: [`docs/USAGE.md`](docs/USAGE.md#bauplan).
 - **Ändern nur, wo erlaubt:** `allowChanges` je Umgebung, in der Vorlage nur für Test. Produktiv bleibt lesend, bis ein Mensch es bewusst freischaltet.
 - **Nichts ohne Zustimmung:** Ändernde Werkzeuge liefern zuerst eine Vorschau. Der Freigabe-Code gilt fünf Minuten, einmal, nur für dieselben Argumente und nur, solange sich Version und Zeitstempel des Bausteins nicht geändert haben.
 - **Veröffentlichen bleibt beim Menschen:** Der Server kann es nicht. Erst nach dem Veröffentlichen im Designer sieht die Sidebar eine Änderung.
-- **Sicherung und Protokoll:** vor jeder Änderung der ganze Baustein als JSON, jede Ausführung mit Argumenten und Ergebnis im Protokoll.
+- **Sicherung und Protokoll** Vor Bausteinänderungen wird der Stand gesichert. Bei Prozessstarts, Kachelstarts und den beiden Proben protokolliert der Server nur den Zielhash, den Dateimodus und den Status neben den üblichen Angaben zu Werkzeug, Zeit, Umgebung und Windows-Konto.
 - **Keine maskierten Werte zurückschreiben:** Ein Bauplan mit `***` (aus einer maskierten Antwort) wird abgelehnt; zum Kopieren solcher Prozesse dient die Bauplan-Datei.
 - **Maskierung:** Schlüssel mit pass/pwd/secret/token/credential/apikey (auch in eingebetteten JSON-Texten) und `Password=…` in Verbindungszeichenfolgen werden in jeder Antwort zu `***`.
 - **Zugangsdaten:** DPAPI-verschlüsselt, nur für das eigene Windows-Konto lesbar. Nie in der Konfiguration, nie im Chat.
@@ -334,7 +381,7 @@ Format, Beispiele und Fallen: [`docs/USAGE.md`](docs/USAGE.md#bauplan).
 
 ## Entwickeln
 
-Der Server besteht aus `blp-mcp.ps1` (Protokoll, Anmeldung, Lesewerkzeuge) und den per Dot-Sourcing eingebundenen Dateien `blp-mcp-konfig.ps1`, `blp-mcp-aendern.ps1` (Pfadsprache, Ändern, Neuanlage), `blp-mcp-bilder.ps1` (Bildpaket), `blp-mcp-bauen.ps1` (Bauplan, Geschäftsobjekt anlegen), `blp-mcp-module.ps1` (Modulkonfiguration, Datenabfragen) und `blp-mcp-berichte.ps1` (Laufberichte, Suche im Projekt) und `blp-mcp-trigger.ps1` (Zeitplan-Trigger). Offline-Tests (kein BLP, keine Zugangsdaten nötig):
+Der Server besteht aus `blp-mcp.ps1` (Protokoll, Anmeldung, Lesewerkzeuge) und den per Dot-Sourcing eingebundenen Dateien `blp-mcp-konfig.ps1`, `blp-mcp-aendern.ps1` (Pfadsprache, Ändern, Neuanlage), `blp-mcp-bilder.ps1` (Bildpaket), `blp-mcp-bauen.ps1` (Bauplan, Geschäftsobjekt anlegen), `blp-mcp-module.ps1` (Modulkonfiguration, Datenabfragen) und `blp-mcp-berichte.ps1` (Laufberichte, Suche im Projekt), `blp-mcp-trigger.ps1` (Zeitplan-Trigger), `blp-mcp-start.ps1` (Projektabgleich und Direktstart) sowie `blp-mcp-kachel.ps1` (Datei-Cache und Kachelantwort) und `blp-mcp-dialog.ps1` (Identitäts- und Dialogtest). Der folgende Befehl prüft den Server lokal mit synthetischen Testdaten.
 
 ```powershell
 pwsh -NoProfile -File test-offline.ps1

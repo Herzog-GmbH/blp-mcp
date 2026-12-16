@@ -41,7 +41,7 @@ $utf8 = [System.Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = $utf8
 $STDOUT = [Console]::Out
 
-$VERSION = "0.12.0"
+$VERSION = "0.15.0"
 $MAX_TEXT = 60000
 
 function Log([string] $m) { [Console]::Error.WriteLine("[blp-mcp] $m") }
@@ -158,8 +158,8 @@ function Maskiere([string] $t) {
 }
 
 $script:Prozessliste = $null
-function Prozessliste {
-  if ($script:Prozessliste) { return $script:Prozessliste }
+function Prozessliste([switch] $Frisch) {
+  if (-not $Frisch -and $script:Prozessliste) { return $script:Prozessliste }
   $d = Lies "processengine"; $out = @()
   foreach ($art in "server_processes", "client_processes", "sub_processes", "templates") {
     foreach ($ordner in @($d.$art)) {
@@ -382,7 +382,9 @@ Werkzeug "blp_dataqueries" "Listet die Datenabfragen (Name, Modul, Bedingungsfel
 }
 
 # Zeitpunkt aus dem Dienst (bis zu 9 Nachkommastellen, .NET liest hoechstens 7)
-function Zeitpunkt([string] $s) {
+function Zeitpunkt($s) {
+  if ($s -is [DateTimeOffset]) { return $s }
+  if ($s -is [datetime]) { return [DateTimeOffset]::new($s) }
   if (-not $s) { return $null }
   try { [DateTimeOffset]::Parse(($s -replace '(\.\d{7})\d+', '$1'), [Globalization.CultureInfo]::InvariantCulture) } catch { $null }
 }
@@ -406,22 +408,31 @@ function Speicherstaende {
 Werkzeug "blp_published" ("Stand der Veroeffentlichung am Client-Dienst (was die Sidebar gerade ausliefert): Projekte mit last_update. " +
   "Dazu (Standard, abschaltbar mit pruefen=false) welche Bausteine nach dieser Veroeffentlichung gespeichert wurden und deshalb noch nicht in der Sidebar sind: " +
   "Prozesse, Geschaeftsobjekte, Sidebar-Tabs, Rollen, Smart-Search-Profile, Zeitplan-Trigger, Auswahlbaum, Feldverwaltung (Modulkonfigurationen und Datenabfragen nicht).") @{
+  prozessdienst = @{ type = "boolean"; description = "Zusaetzlich die Projektkennungen des Prozessdienstes zeigen" }
   pruefen = @{ type = "boolean"; description = "Standard true: Speicherzeiten der Bausteine gegen die Veroeffentlichung vergleichen" } } @() {
   param($a)
-  $j = Blp-Get "$CLIENT/api/v1/project" | ConvertFrom-Json -Depth 50
+  $j = DienstJson "$CLIENT/api/v1/project"
   $liste = @(L $(if ($j.projects) { $j.projects } else { $j }))
   $r = [ordered]@{ clientDienst = $CLIENT; hinweis = "last_update = letzte Veroeffentlichung, die die Sidebar ausliefert"
     projekte = @($liste | ForEach-Object { [ordered]@{ id = $_._id; name = $_.name; version = $_._version; veroeffentlicht = $_.last_update } }) }
+  if ($a.prozessdienst -eq $true) {
+    if (-not $PROZESSDIENST) { throw "processUrl fehlt." }
+    $r.prozessdienstProjekte = @(L (DienstJson "$PROZESSDIENST/api/v1/process").projects | ForEach-Object {
+      [ordered]@{ id = $_.id; name = $_.name }
+    })
+  }
   if ($a.pruefen -eq $false) { return $r }
-  $pub = @($liste | ForEach-Object { Zeitpunkt $_.last_update } | Where-Object { $_ } | Sort-Object -Descending) | Select-Object -First 1
+  $ziel = ClientProjekt $liste
+  $r.verglichenesProjekt = $ziel._id
+  $pub = Zeitpunkt $ziel.last_update
   if (-not $pub) { $r.vergleich = "Keine Veroeffentlichungszeit lesbar."; return $r }
   $spaeter = @(Speicherstaende | Where-Object { $t = Zeitpunkt $_.geaendert; $t -and $t -gt $pub } | Sort-Object geaendert)
-  $r.vergleichMit = $pub.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
-  if ($liste.Count -gt 1) { $r.hinweisProjekte = "Mehrere Projekte am Client-Dienst; verglichen mit der neuesten Veroeffentlichung." }
+  $r.vergleichMit = $pub.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
   $r.nachVeroeffentlichungGespeichert = $spaeter.Count
   if ($spaeter.Count) { $je = [ordered]@{}; foreach ($x in $spaeter) { $je[$x.art] = 1 + $(if ($je.Contains($x.art)) { $je[$x.art] } else { 0 }) }; $r.jeArt = $je }
   if (@($spaeter | Where-Object art -eq "Rolle").Count -and @($spaeter | Where-Object art -eq "Sidebar-Tab").Count) { $r.hinweisRollen = "Beim Speichern eines Tabs speichert der Dienst die Rollen mit; sie stehen deshalb auch in der Liste." }
-  $r.stand = $(if ($spaeter.Count) { "NICHT VEROEFFENTLICHT: $($spaeter.Count) Baustein(e) nach der letzten Veroeffentlichung gespeichert - im Designer veroeffentlichen." } else { "Alles Gespeicherte ist veroeffentlicht (Module und Datenabfragen nicht geprueft)." })
+  $r.stand = $(if ($spaeter.Count) { "NICHT VEROEFFENTLICHT: $($spaeter.Count) Baustein(e) nach der letzten Veroeffentlichung gespeichert - im Designer veroeffentlichen." } else { "Kein neuerer Speicherzeitpunkt gefunden. Module, Datenabfragen und Loeschungen nicht geprueft." })
+  $r.abgeschnitten = $spaeter.Count -gt 50
   if ($spaeter.Count) { $r.bausteine = @($spaeter | Select-Object -First 50 | ForEach-Object { [ordered]@{ art = $_.art; name = $_.name; gespeichert = $_.geaendert; von = $_.von } }) }
   $r
 }
@@ -443,6 +454,9 @@ Werkzeug "blp_get" "Beliebiger lesender GET am Projektdienst (Pfad relativ zum P
 . (Join-Path $PSScriptRoot "blp-mcp-module.ps1")
 . (Join-Path $PSScriptRoot "blp-mcp-berichte.ps1")
 . (Join-Path $PSScriptRoot "blp-mcp-trigger.ps1")
+. (Join-Path $PSScriptRoot "blp-mcp-start.ps1")
+. (Join-Path $PSScriptRoot "blp-mcp-kachel.ps1")
+. (Join-Path $PSScriptRoot "blp-mcp-dialog.ps1")
 
 # ---------- Protokoll ----------
 
@@ -459,6 +473,9 @@ function Anleitung {
   "Zeitplan-Trigger: blp_triggers, anlegen mit blp_create_trigger, aendern/aktivieren mit blp_change baustein triggermanager. " +
   "Desktop-Plug-ins: blp_desktop_plugins; zugehoerige Menuebefehle: blp_smartsearch_commands; .mod-Pakete importieren: blp_module_install. " +
   "Wo ein Wert im ganzen Projekt steht: blp_search. Ob Prozesse laufen (Laufberichte, z. B. nach einer Umstellung): blp_reports. " +
+  "blp_process_status vergleicht Versionen. blp_start_process ist ein echter Direktstart, keine Kachel. Bei unklarer Antwort nie erneut starten. " +
+  "blp_start_tile nur mit Test-PDF nach Zustimmung. Endet bei der Kachelantwort. Kein Dialog und keine automatische Wiederholung. " +
+  "blp_probe_identity und blp_probe_dialog sind getrennt freizugebende Tests. Dialogprobe haelt vor der Fortsetzung. " +
   "Veroeffentlichen macht ein Mensch im Designer; vorher sieht keine Sidebar eine Aenderung." +
   $(if ($K -and $K.hinweise) { " $($K.hinweise)" } else { "" })
 }

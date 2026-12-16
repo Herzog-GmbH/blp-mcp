@@ -84,8 +84,11 @@ function Lade-Konfig([string] $Pfad, [string] $Umgebung, [switch] $OhneProjekt) 
     projectUrl     = "$($u.projectUrl)".TrimEnd('/')
     clientUrl      = "$($u.clientUrl)".TrimEnd('/')
     projectId      = "$($u.projectId)"
+    processProjectId = "$($u.processProjectId)"
+    clientProjectId  = "$($u.clientProjectId)"
+    testReaders      = @($u.testReaders | Where-Object { $_ })
     credentialFile = KonfigDatei "$($u.credentialFile)" $basis
-    aendernErlaubt = ($u.allowChanges -eq $true)
+    aendernErlaubt = ($u.allowChanges -is [bool] -and $u.allowChanges)
     tls            = $(if ($skip) { @{ SkipCertificateCheck = $true } } else { @{} })
     clientSystemId = $(if ($c.clientSystemId) { "$($c.clientSystemId)" } else { "IoSidebarWebClient" })
     organisation   = "$($c.organization)"

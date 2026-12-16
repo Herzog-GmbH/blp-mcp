@@ -52,10 +52,12 @@ function Umgebung([string] $n, [string] $standardName) {
   $auth = "$(Wert "BLP_MCPB_AUTH_URL$n")".TrimEnd('/')
   $proj = Wert "BLP_MCPB_PROJECT_URL$n"; if (-not $proj) { $proj = Nachbar $auth 1 }
   $cli = Wert "BLP_MCPB_CLIENT_URL$n"; if (-not $cli) { $cli = Nachbar $auth 8 }
+  $prozess = Wert "BLP_MCPB_PROCESS_URL$n"; if (-not $prozess) { $prozess = Nachbar $auth 2 }
   $rep = Wert "BLP_MCPB_REPORT_URL$n"; if (-not $rep) { $rep = Nachbar $auth 10 }
   $key = Schluessel $name
   $cred = Wert "BLP_MCPB_CREDENTIAL_FILE$n"; if (-not $cred) { $cred = "%LOCALAPPDATA%\blp-mcp\blp-credential-$key.xml" }
-  [pscustomobject]@{ key = $key; wert = [ordered]@{ label = $name; authUrl = $auth; projectUrl = "$proj"; clientUrl = "$cli"; reportUrl = "$rep"; processUrl = (Nachbar $auth 2)
+  [pscustomobject]@{ key = $key; wert = [ordered]@{ label = $name; authUrl = $auth; projectUrl = "$proj"; clientUrl = "$cli"; reportUrl = "$rep"; processUrl = "$prozess"
+    clientProjectId = "$(Wert "BLP_MCPB_CLIENT_PROJECT_ID$n")"; processProjectId = "$(Wert "BLP_MCPB_PROCESS_PROJECT_ID$n")"
     projectId = "$(Wert "BLP_MCPB_PROJECT_ID$n")"; credentialFile = $cred; allowChanges = (Schalter "BLP_MCPB_AENDERN$n") } }
 }
 

@@ -1,5 +1,41 @@
 # Änderungen
 
+## 0.15.0 – 2026-12-16
+
+BLP-MCP 0.15.0 enthält 45 Werkzeuge und bündelt die Änderungen seit 0.12.0. Die Zwischenstände 0.13.0, 0.13.1 und 0.14.0 wurden lokal getestet. Für die neuen Dialog- und Identitätsprüfungen in BLP 6 Test gab es jeweils einen freigegebenen Lauf.
+
+- `blp_probe_identity` prüft einen leeren Clientprozess ohne Datei. Im Test endete der Prozess mit `Done`, ohne Datenfelder.
+- `blp_probe_dialog` übernimmt eine synthetische PDF über die veröffentlichte Kachel in eine wartende Clienttransaktion. Größe und SHA-256 stimmten im Client- und im Prozess-Cache mit dem Original überein. Das Werkzeug beendet den Test vor der Fortsetzung.
+- Die Dialogantwort enthielt den Besitzer in `owner.user`. Der Vergleich mit dem BLP-Konto war positiv. Ein ausgewertetes `[DAT.Username]` fehlte. Das zusätzliche Besitzerfeld wird seit der Auswertung dieses Tests unterstützt und wurde mit einer nachgebildeten Antwort lokal geprüft.
+- Vorschau, Bindung an die veröffentlichte Prozessstruktur, Sperre gegen Wiederholung und getrennte Identitätsmerkmale sind mit synthetischen Diensten und lokalem HTTP-Empfänger geprüft.
+
+## 0.14.0 – 2026-12-16
+
+Zwischenstand mit 43 Werkzeugen. Nach den Offline- und HTTP-Tests bestätigte ein freigegebener BLP-6-Test mit einer künstlichen PDF den Datei-Cache und die Kachelantwort. Beide Anfragen lieferten HTTP 200. Der Dialogbefehl enthielt den erwarteten Auswahlpfad. Der Dateiverweis passte zur hochgeladenen Datei. Die Prüfung endete vor dem Dialog.
+
+- `blp_start_tile` prüft eine synthetische PDF und einen veröffentlichten clientseitigen Core-Prozessstarter. Nur in `test` mit aktivem `allowChanges`. Vor dem einmaligen Versand prüft der Server Identität, Sitzung, Dienstzuordnung, Versionen, Kachel, Auswahl und Dateihash erneut.
+- Nur eine eindeutige Cachebestätigung erlaubt die Tabaktion. Das Werkzeug prüft Dialoganforderung, Auswahl und Dateiverweis getrennt. Es verarbeitet keine Folgebefehle. Die lokale Sperre bleibt auch nach einer unklaren Antwort bestehen.
+- `blp_client_selection` zeigt die veröffentlichte Tab-ID und die Kachelanzeige. Fehlt im allgemeinen Auswahlbaum `include`, bleibt der Einschluss ungeklärt. Für die wirksame Sicht sind Rolle und Situation relevant.
+
+## 0.13.1 – 2026-12-16
+
+Beim einmaligen Test mit 0.13.0 und BLP 6 bestätigte der Prozessdienst eine Datei und eine Transaktions-ID. Für den leeren Clientprozess blieb der Einzelbericht bei der Kontrolle leer (HTTP 204).
+
+- `blp_start_process` gibt ab 0.13.1 ausgewählte Zähler und den gemeldeten Prozessstatus aus der Startantwort zurück. Unbekannte Statustexte, Inhalte und der übrige Antwortcontainer bleiben ausgeblendet.
+- `blp_reports` und `blp_report_timeline` weisen fehlende Berichtsdaten aus. Falsche Transaktions-IDs bleiben Fehler.
+- Neue Auswertung mit künstlichen Antworten und lokalem HTTP-Empfänger geprüft. Bei einem zweiten freigegebenen Test mit einer neuen PDF lieferte 0.13.1 direkt `prozessStatus=Done`, `dateien=1` und `ausgefuehrteBausteine=0`. Der Einzelbericht blieb leer (HTTP 204).
+
+## 0.13.0 – 2026-12-16
+
+Zwischenstand mit 42 Werkzeugen. Die ersten Prüfungen verwendeten synthetische Antworten. Die Ergebnisse der BLP-6-Tests für Direktstart, Kachel und Dialog stehen in den nachfolgenden Versionen.
+
+- `blp_start_process` startet optional mit einer Test-PDF. Die Vorschau bindet Konto, Sitzung, Ziel, Version, Länge und SHA-256. Der Versand verwendet die geprüften Bytes und eine dauerhafte lokale Sperre je PDF und Ziel. Ohne Datei bleibt es beim POST. Für beide Varianten gelten jetzt exakter Name oder Dienst-ID, eine eindeutige Projektzuordnung und ein einziger Versandversuch ohne Umleitungen. Keine Antwortcontainer im Ergebnis oder Protokoll.
+- `blp_process_status` und `blp_client_selection` vergleichen veröffentlichte Einstellungen. `blp_published` vergleicht nur das konfigurierte Projekt, zeigt abgeschnittene Listen an und kann die Projektkennungen des Prozessdienstes nennen.
+- `blp_reports` filtert optional nach Endzeit oder zeitlicher Überschneidung und weist auf ältere, möglicherweise fehlende Starts hin.
+- `blp_report_timeline` ordnet Zeitabstände und HTTP-Schritte den Läufen zu und zählt Warnungen auch in verschachtelten Berichten. `blp_dataquery_count` zählt Ergebniszeilen ausdrücklich erlaubter Testabfragen.
+- Der Paketstarter unterstützt getrennte Projekt-IDs für Designer, Client und Prozessdienst sowie eine optionale Adresse des Prozessdienstes je Umgebung.
+- Nur ein boolesches `allowChanges: true` gilt als Freigabe. Einmalcodes werden vor der erneuten Planung verbraucht. Fehlende Einträge im Paketmanifest ergänzt. Offline-Tests mit eigenem Datenverzeichnis und lokalem HTTP-Empfänger.
+
 ## 0.12.0 – 2026-12-05
 
 - **Prozess starten:** `blp_start_process` (zweistufig) startet einen veröffentlichten Prozess einmal auf dem Prozessdienst (`POST <processUrl>/api/v1/process/<Projekt>/<Prozess>/start`), wie im Designer „Werkzeuge > Einen Prozess starten > Prozess ohne Datei ausführen“. Die Vorschau nennt die veröffentlichte Version, den Stand im Designer und die Trigger des Prozesses. Der Prozessdienst antwortet erst am Laufende; das Werkzeug wartet höchstens 20 s und meldet dann „gestartet, läuft weiter“. Auf Produktiv erprobt (Komplett-Lauf Kundenportal, 7 min, ohne Fehler). Gedacht für „einmal jetzt laufen lassen“, etwa nach einem Fix, ohne einen Trigger umzustellen.

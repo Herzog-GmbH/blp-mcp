@@ -315,9 +315,9 @@ function ZweiSchritte([string] $name, $a, [scriptblock] $pruefen, [scriptblock] 
   if (-not $AENDERN_ERLAUBT) { throw "Aendern ist in der Umgebung $UMGEBUNG gesperrt (allowChanges in der Konfiguration$(if (-not $MEHRERE) { " oder Schalter -AendernErlauben" }), beim Paket fuer Claude Desktop der Schalter in den Einstellungen; das entscheidet ein Mensch)." }
   $ohne = [ordered]@{}; foreach ($p in $a.PSObject.Properties) { if ($p.Name -ne "freigabe") { $ohne[$p.Name] = $p.Value } }
   $key = JStr (SortiertJson $ohne)
-  $plan = & $pruefen
   $jetzt = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
   if (-not $a.freigabe) {
+    $plan = & $pruefen
     foreach ($t in @($script:Pending.Keys)) { if ($script:Pending[$t].ablauf -lt $jetzt) { $script:Pending.Remove($t) } }
     $tok = ([guid]::NewGuid().ToString()).Substring(0, 13)
     $script:Pending[$tok] = @{ name = $name; key = $key; fp = $plan.fp; ablauf = $jetzt + $TOKEN_SEK; umgebung = $UMGEBUNG_NAME }
@@ -329,8 +329,18 @@ function ZweiSchritte([string] $name, $a, [scriptblock] $pruefen, [scriptblock] 
   if (-not $p) { throw "freigabe unbekannt oder schon benutzt. Bitte neue Vorschau holen (Aufruf ohne freigabe)." }
   if ($p.ablauf -lt $jetzt) { throw "freigabe abgelaufen. Bitte neue Vorschau holen." }
   if ($p.umgebung -ne $UMGEBUNG_NAME) { throw "freigabe gehoert zur Umgebung $($p.umgebung), nicht zu $UMGEBUNG_NAME. Bitte neue Vorschau in der gewuenschten Umgebung holen." }
-  if ($p.name -ne $name -or $p.key -ne $key) { throw "Argumente weichen von der Vorschau ab. Bitte neue Vorschau holen." }
-  if ($p.fp -ne $plan.fp) { throw "Der Baustein (oder die Bauplan-Datei) hat sich seit der Vorschau geaendert. Bitte neue Vorschau holen." }
+  if ($p.name -ne $name -or $p.key -cne $key) { throw "Argumente weichen von der Vorschau ab. Bitte neue Vorschau holen." }
+  $plan = & $pruefen
+  if ($p.ablauf -lt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) { throw "freigabe abgelaufen. Bitte neue Vorschau holen." }
+  if ($p.fp -cne $plan.fp) { throw "Der Baustein (oder die Bauplan-Datei) hat sich seit der Vorschau geaendert. Bitte neue Vorschau holen." }
+  if ($name -in "blp_start_process","blp_start_tile","blp_probe_dialog","blp_probe_identity") {
+    # Weder lokale Dateinamen noch Antwortcontainer, Anmeldedaten oder Rohfehler protokollieren.
+    $audit = [ordered]@{ werkzeug = $name; ziel = $plan.zielHash; mitDatei = ($null -ne $plan.pdf) }
+    try { $res = & $ausfuehren $plan; $audit.status = $res.status }
+    catch { $audit.status = "abgebrochen"; throw }
+    finally { Protokoll $audit }
+    return [ordered]@{ modus = "Startversuch"; ergebnis = $res }
+  }
   try { $res = & $ausfuehren $plan }
   catch { Protokoll ([ordered]@{ werkzeug = $name; argumente = $ohne; fehler = "$($_.Exception.Message)" }); throw }
   Protokoll ([ordered]@{ werkzeug = $name; argumente = $ohne; ergebnis = $res })
@@ -680,64 +690,6 @@ Werkzeug "blp_move_process" ("Verschiebt Prozesse in einen anderen Prozessordner
     if (@($erg | Where-Object { $_.fehler }).Count) { $o.hinweis = "Abgebrochen beim ersten Fehler; die Prozesse davor sind verschoben, die danach nicht." }
     $o.danach = "Im Designer veroeffentlichen."
     $o
-  }
-} -Schreibt
-
-$START_WARTEN_SEK = 20
-
-# Veroeffentlichte Prozesse laut Prozessdienst (eigene IDs, Namen wie im Designer)
-function Prozessdienst-Prozesse {
-  if (-not $PROZESSDIENST) { throw "Keine Adresse des Prozessdienstes: processUrl in der Konfiguration setzen (z. B. https://<server>:30003; leer = Port zwei ueber authUrl)." }
-  $o = Blp-Get "$PROZESSDIENST/api/v1/process" | ConvertFrom-Json -Depth 50
-  $liste = @()
-  foreach ($pj in @(L $o.projects)) {
-    foreach ($q in @(L $pj.processes)) { $liste += [pscustomobject]@{ id = "$($q.id)"; name = "$($q.name)"; version = "$($q.version)"; projekt = "$($pj.name)" } }
-  }
-  if ($liste.Count -eq 0) { throw "Der Prozessdienst $PROZESSDIENST meldet keine veroeffentlichten Prozesse." }
-  $liste
-}
-
-Werkzeug "blp_start_process" ("Startet einen veroeffentlichten Prozess einmal auf dem Prozessdienst (zweistufig), wie im Designer Werkzeuge > Einen Prozess starten > Prozess ohne Datei ausfuehren. " +
-  "Echter Lauf mit allen Wirkungen (schreibt, verschickt, legt an), es laeuft die veroeffentlichte Version, nicht der Entwurf. Ergebnis danach mit blp_reports. Nur in Umgebungen mit allowChanges.") @{
-  prozess = @{ type = "string"; description = "Prozess: Name wie im Designer (oder eindeutiger Namensteil) oder ID aus dem Prozessdienst" }
-  freigabe = @{ type = "string" } } @("prozess") {
-  param($a)
-  ZweiSchritte "blp_start_process" $a {
-    $w = "$($a.prozess)".Trim(); if (-not $w) { throw "prozess ist leer." }
-    $q = Finde @(Prozessdienst-Prozesse) $w "Veroeffentlichter Prozess"
-    $warn = @("Echter Lauf auf dem Prozessdienst $PROZESSDIENST mit allen Wirkungen des Prozesses (Daten schreiben, Mails, Dateien). Nicht rueckgaengig zu machen.",
-              "Es laeuft die veroeffentlichte Version $($q.version); Aenderungen im Entwurf seit dem Veroeffentlichen gelten nicht.")
-    $trig = @(); $entwurf = $null
-    try {
-      $d = @(L (Prozessliste) | Where-Object { $_.name -eq $q.name })
-      if ($d.Count -eq 1) {
-        $entwurf = "v$($d[0].version) [$($d[0].id)]"
-        $trig = @(L (Triggerliste) | Where-Object { "$($_._process)" -eq "$($d[0].id)" } | ForEach-Object { "$($_.name): $(if ($_.enabled) { 'aktiv' } else { 'inaktiv' }), $(ZeitplanText $_.schedule)" })
-        if ($trig.Count) { $warn += "Der Prozess hat Trigger; ein Lauf zur selben Zeit kann sich mit dem Start hier ueberschneiden." }
-      }
-    } catch { $warn += "Designer-Stand und Trigger nicht lesbar: $($_.Exception.Message)" }
-    @{ vorschau = [ordered]@{ aktion = "Prozess einmal starten"; prozess = $q.name; projekt = $q.projekt; idProzessdienst = $q.id; versionVeroeffentlicht = $q.version
-                                entwurfImDesigner = $entwurf; trigger = $trig; umgebung = $UMGEBUNG }
-       warnungen = $warn; fp = "$($q.id)|$($q.version)"; q = $q }
-  } {
-    param($plan)
-    $q = $plan.q
-    $url = "$PROZESSDIENST/api/v1/process/$([Uri]::EscapeDataString($q.projekt))/$([Uri]::EscapeDataString($q.name))/start"
-    $body = '{"fields":{},"data_fields":{},"variables":{}}'
-    # Der Prozessdienst antwortet erst am Laufende (05.12.2026: 7 min). Nicht so lange blockieren:
-    # Nach kurzer Wartezeit gilt der Start als abgeschickt, der Lauf geht auf dem BLP weiter.
-    $gestartet = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
-    try { $antwort = Blp-Send "POST" $url $body "application/x-www-form-urlencoded" $START_WARTEN_SEK }
-    catch {
-      if ("$($_.Exception.Message)" -notmatch "Timeout|timed out|canceled|abgebrochen") { throw }
-      return [ordered]@{ gestartet = "$($q.name) v$($q.version)"; gestartetUm = $gestartet
-        antwort = "Keine Antwort in $START_WARTEN_SEK s - normal: Der Prozessdienst antwortet erst, wenn der Lauf fertig ist. Der Lauf geht auf dem BLP weiter."
-        danach = "Ergebnis mit blp_reports (prozess '$($q.name)', seit gestartetUm); der Bericht erscheint erst nach dem Laufende." }
-    }
-    $kurz = "$antwort"; if ($kurz.Length -gt 1500) { $kurz = $kurz.Substring(0, 1500) + " ..." }
-    $erg = $null; try { $erg = $antwort | ConvertFrom-Json -Depth 20 } catch {}
-    [ordered]@{ gestartet = "$($q.name) v$($q.version)"; gestartetUm = $gestartet; antwort = $(if ($erg -and $kurz.Length -le 1500) { $erg } else { $kurz })
-      danach = "Lauf mit blp_reports pruefen (prozess '$($q.name)', seit gestartetUm). Lange Prozesse laufen nach dieser Antwort weiter." }
   }
 } -Schreibt
 
