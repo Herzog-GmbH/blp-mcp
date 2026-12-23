@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.16.0 – 2026-12-23
+
+`blp_reports` findet seltene Prozesse über Wochen, gibt ganze Meldungen aus und wertet KI-Aufrufe aus. Weiter 45 Werkzeuge.
+
+- Zeitraum, `prozess`, `status` und `mindestMs` filtert jetzt der Berichtsdienst. Vorher las der Server höchstens 60 Seiten aller Läufe, bei häufigen Triggern also nur einen Teil des Tages. Neu in der Antwort: `gesamtImFilter` und `suchweise`. Bei mehr als 1500 Treffern steht die Lücke im `hinweis`, Fehler und Warnungen werden dann getrennt im ganzen Zeitraum gesucht. Lehnt ein Dienst den Filter ab, gilt der alte Weg.
+- `volltext` schreibt alle Meldungen eines Laufs ungekürzt und maskiert in eine lokale Datei. Warnungen und Suchtreffer zeigen dann bis 4000 Zeichen.
+- `ki` zeigt je KI-Aufruf `objId`, Modell, `finish_reason`, Token (auch `reasoning_tokens`), Token-Grenze, Dauer und HTTP-Status, mit `objekt` für ein Dokument, mit `antwort` samt Antworttext.
+- Platzhalter in Meldungen werden in einem Durchgang ersetzt; Klammern im eingesetzten Text verfälschen die Meldung nicht mehr.
+- Maskierung ergänzt: Bearer- und Basic-Werte sowie Werte hinter Parameternamen, die nach einem Geheimnis aussehen.
+- Filtersprache des Berichtsdienstes in `docs/BLP-API.md` beschrieben. Die frühere Angabe, Datumsfilter gäben immer HTTP 500, war falsch.
+
 ## 0.15.0 – 2026-12-16
 
 BLP-MCP 0.15.0 enthält 45 Werkzeuge und bündelt die Änderungen seit 0.12.0. Die Zwischenstände 0.13.0, 0.13.1 und 0.14.0 wurden lokal getestet. Für die neuen Dialog- und Identitätsprüfungen in BLP 6 Test gab es jeweils einen freigegebenen Lauf.

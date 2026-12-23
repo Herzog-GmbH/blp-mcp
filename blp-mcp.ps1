@@ -41,7 +41,7 @@ $utf8 = [System.Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = $utf8
 $STDOUT = [Console]::Out
 
-$VERSION = "0.15.0"
+$VERSION = "0.16.0"
 $MAX_TEXT = 60000
 
 function Log([string] $m) { [Console]::Error.WriteLine("[blp-mcp] $m") }
@@ -154,6 +154,8 @@ function Maskiere([string] $t) {
   $t = [regex]::Replace($t, '("[^"\\]*(?i:connectionstring)[^"\\]*"\s*:\s*)"(?:[^"\\]|\\.)+"', '$1"***"')
   $t = [regex]::Replace($t, '(\\"[^"\\]*(?i:connectionstring)[^"\\]*\\"\s*:\s*)\\"(?:[^"\\]|\\\\)+\\"', '$1\"***\"')
   $t = [regex]::Replace($t, '(?i)((?:password|pwd|user\s*password)\s*=\s*)[^;"\\]*', '$1***')
+  # Anmeldekopf in Meldungen von HTTP-Bausteinen
+  $t = [regex]::Replace($t, '(?i)(\bbearer\s+|\bauthorization["\\'':\s]+basic\s+)[A-Za-z0-9._~+/-]{16,}=*', '$1***')
   $t
 }
 

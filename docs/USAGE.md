@@ -12,6 +12,8 @@
 - „Wo im ganzen Projekt steht noch der Server srv-alt?“ (`blp_search`)
 - „Liefen seit 6 Uhr alle Prozesse sauber? Zeig mir den Lauf mit Warnung.“ (`blp_reports`)
 - „Wurde im Bericht <transaction_id> irgendwo :32108 angesprochen?“ (`blp_reports` mit `bericht` und `suche`)
+- „Wann lief der Prozess ‚Jahresabschluss‘ in den letzten vier Wochen, und gab es Fehler?“ (`blp_reports` mit `seit: "28d"` und `prozess`)
+- „Wie viele Token hat die KI für Dokument 4711 gebraucht, und wurde die Antwort abgeschnitten?“ (`blp_reports` mit `ki` und `objekt`)
 
 **Ändern** (die KI zeigt jeweils erst die Vorschau)
 

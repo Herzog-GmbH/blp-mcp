@@ -194,6 +194,65 @@ try {
   $script:vieleSeiten = $true
   $liste = & $HANDLER.blp_reports $suche
   Check ($liste.anzahl -eq 60 -and $liste.gekuerzt -and $liste.hinweis -match "Aeltere") "Begrenzte Rueckschau"
+  # Ab 0.16.0: Filter im Berichtsdienst. Synthetischer Dienst mit 25 je Seite, der die Filterausdruecke mitschreibt.
+  $script:filter = [Collections.Generic.List[string]]::new(); $script:menge = 30
+  $script:Prozessliste = @([pscustomobject]@{ name = "Muster-KI" }, [pscustomobject]@{ name = 'Muster "B"' }, [pscustomobject]@{ name = "Anderes" })
+  function BerichtSeite([int]$n, [string]$filter = "*") {
+    if ($script:filterKaputt) { throw "GET x -> HTTP 500 Unexpected token" }
+    $script:filter.Add($filter)
+    $ist = if ($filter -match 'State in') { 1 } else { $script:menge }
+    $von = ($n - 1) * 25; $r = @(for ($i = $von; $i -lt [Math]::Min($ist, $von + 25); $i++) {
+      @{ transaction_id = "10101010-2222-4444-9999-{0:D12}" -f ($(if ($filter -match "State in") { 9000 } else { 1000 }) + $i); start_date = ([DateTimeOffset]"2026-01-01T10:00:00Z").AddSeconds($i).ToString("o"); execution_time = 5000
+        state = $(if ($filter -match 'State in') { "Error" } else { "Done" }); process = @{ name = "Muster-KI" } } })
+    @{ berichte = $r; pages = 99; anzahl = $ist }
+  }
+  $u = [pscustomobject]@{ seit = "2026-01-01T10:00:00Z"; bis = "2026-01-02T10:00:00Z"; prozess = "muster"; mindestMs = 1000 }
+  $liste = & $HANDLER.blp_reports $u
+  Check ($liste.anzahl -eq 30 -and $liste.gesamtImFilter -eq 30 -and -not $liste.gekuerzt -and $script:filter.Count -eq 2) "Filter: zwei Seiten, vollstaendig"
+  Check ($script:filter[0] -ceq 'CreateDate >= "2026-01-01T09:59:59.000Z" AND CreateDate <= "2026-01-02T10:00:01.000Z" AND Process in ("muster", "Muster \"B\"", "Muster-KI") AND ExecutionTime >= 1000') "Filterausdruck: $($script:filter[0])"
+  $script:menge = 1600; $script:filter.Clear()
+  $liste = & $HANDLER.blp_reports $u
+  Check ($liste.gekuerzt -and $liste.anzahl -eq 1500 -and $liste.gesamtImFilter -eq 1600 -and $liste.hinweis -match "1500 Laeufe von 1600") "Kuerzung wird genannt"
+  Check ($liste.auffaelligAnzahl -eq 1 -and $liste.hinweis -match "ganzen Zeitraum") "Fehler trotz Kuerzung im ganzen Zeitraum"
+  $script:filterKaputt = $true
+  Gesperrt { & $HANDLER.blp_reports $u } "HTTP 500"
+  $script:filterKaputt = $false
+  Gesperrt { & $HANDLER.blp_reports ([pscustomobject]@{ status = @("Kaputt") }) } "unbekannt"
+  Gesperrt { & $HANDLER.blp_reports ([pscustomobject]@{ mindestMs = -1 }) } "mindestMs"
+  Gesperrt { & $HANDLER.blp_reports ([pscustomobject]@{ volltext = $true }) } "volltext"
+  Gesperrt { & $HANDLER.blp_reports ([pscustomobject]@{ antwort = $true }) } "nur mit ki"
+  # KI-Lauf: Anfrage erscheint zuerst als Rueckgabe eines anderen Schritts, die Antwort doppelt.
+  $anfrage = '{"model":"modell-x","messages":[{"role":"user","content":"INHALT"}],"max_tokens":500,"reasoning_effort":"low"}'
+  $antwort = '{"choices":[{"finish_reason":"length","message":{"content":"ANTWORTTEXT","reasoning":"abc"}}],"model":"modell-x","usage":{"prompt_tokens":10,"completion_tokens":500,"completion_tokens_details":{"reasoning_tokens":123}}}'
+  function BerichtLesen([string]$id) {
+    $http = @{ level = "Message"; text = "Send message with raw body: '{0}...'"; args = @($anfrage) }
+    JObj (JStr @{ transaction_id = $id; state = "Done"; start_date = "2026-01-01T10:00:00Z"; process = @{ name = "Muster-KI" }
+      steps = @(
+        @{ state = "Done"; messages = @(@{ level = "Message"; text = "Use parameter: '{0}' with value: '{1}'"; args = @("parameters", '{"objId":"4711"}') }
+            @{ level = "Message"; text = "Function returned '{0}'"; args = @($anfrage) }
+            @{ level = "Message"; text = "Use parameter: '{0}' with value: '{1}'"; args = @("x_password", "GANZGEHEIM") }) }
+        @{ state = "Done"; processor_execution_time = 4200; messages = @($http, @{ level = "Message"; text = $antwort }, @{ level = "Message"; text = $antwort }, @{ level = "Message"; text = "status code: {0}"; args = @("200") }
+            @{ level = "Message"; text = "Authorization: Bearer abcdefghijklmnop1234567890" }) })
+      children = @(@{ transaction_id = $id; state = "Error"; start_date = "2026-01-01T10:01:00Z"; process = @{ name = "Kind" }; steps = @(
+        @{ state = "Error"; messages = @(@{ level = "Message"; text = 'Run {"objId":"SP4712W1"}' }, $http, @{ level = "Error"; text = "Timeout nach {0}{1}"; args = @("{1}", "s") }) }) }) })
+  }
+  $ki = & $HANDLER.blp_reports ([pscustomobject]@{ bericht = $tx; ki = $true })
+  $k1 = $ki.aufrufe[0]; $k2 = $ki.aufrufe[1]
+  Check ($ki.aufrufe.Count -eq 2 -and $k1.objId -eq "4711" -and $k1.schritt -eq 2 -and $k1.finish_reason -eq "length" -and $k1.completion_tokens -eq 500 -and $k1.reasoning_tokens -eq 123 -and $k1.maxTokens -eq 500 -and $k1.ms -eq 4200 -and $k1.httpStatus -eq 200) "KI-Aufruf mit Token und Dauer"
+  Check ($k2.objId -eq "SP4712W1" -and $k2.ohneAntwort -and $k2.fehler -eq "Timeout nach {1}s") "KI-Aufruf ohne Antwort im Kind-Lauf, Platzhalter einmal ersetzt"
+  Check ((JStr $ki) -notmatch "ANTWORTTEXT|INHALT" -and $ki.zusammenfassung.finish_reason -eq "length=1 ohne=1") "KI ohne Inhalte"
+  $ki = & $HANDLER.blp_reports ([pscustomobject]@{ bericht = $tx; ki = $true; objekt = "4712"; antwort = $true })
+  Check ($ki.aufrufe.Count -eq 1 -and $ki.aufrufe[0].objId -eq "SP4712W1") "KI nach Objekt"
+  Check ((& $HANDLER.blp_reports ([pscustomobject]@{ bericht = $tx; ki = $true; objekt = "471" })).aufrufe.Count -eq 0) "Objekt nicht als Teil einer Zahl"
+  $script:menge = 30
+  $ki = & $HANDLER.blp_reports ([pscustomobject]@{ seit = "2026-01-01T10:00:00Z"; bis = "2026-01-02T10:00:00Z"; ki = $true; max = 2; antwort = $true })
+  Check ($ki.gelesen -eq 2 -and $ki.passendeLaeufe -eq 30 -and $ki.gekuerzt -and $ki.aufrufe[0].antwort -eq "ANTWORTTEXT" -and $ki.mindestMs -eq 1000) "KI ueber Zeitraum, juengste zuerst gewaehlt"
+  Check ((KiAntwort '{"choices":[{"finish_reason":"stop","message":{"content":"abgeschn').finish_reason -eq "stop") "Unvollstaendige Antwort"
+  $voll = & $HANDLER.blp_reports ([pscustomobject]@{ bericht = $tx; volltext = $true })
+  $dateiText = Get-Content -LiteralPath $voll.volltext.datei -Raw
+  Check ($voll.volltext.datei.StartsWith((Join-Path $fixture "berichte")) -and $voll.volltext.meldungen -eq 11 -and $dateiText.Contains("ANTWORTTEXT") -and $dateiText.Contains("Timeout nach {1}s")) "Volltextdatei"
+  Check ($dateiText -notmatch "GANZGEHEIM|abcdefghijklmnop") "Volltextdatei ohne Geheimnisse"
+  $suche | Add-Member -Force -NotePropertyName prozess -NotePropertyValue $null
   $suche.zeitbezug = "anders"
   Gesperrt { & $HANDLER.blp_reports $suche } "zeitbezug"
   $suche.zeitbezug = "ende"; $suche.bis = "2026-01-01T13:00:00Z"

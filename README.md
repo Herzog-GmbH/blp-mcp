@@ -150,7 +150,7 @@ Zugangsdaten stehen **nie** in der Konfiguration, sondern in der DPAPI-Datei aus
 | `blp_smartsearch_commands` | Befehle eines Smart-Search-Profils mit Optionen, Plug-in-Zuordnung und Pfaden für `blp_read_path` und `blp_change` |
 | `blp_module_install` | `.mod`-Paket nach Vorschau und Freigabe importieren, bisherigen Stand sichern und den Import per SHA-256 verifizieren |
 | `blp_module` | Modulkonfiguration eines Moduls, eingebettetes JSON ausgepackt. Kurzansicht für Validation (Dokumenttypen, Blöcke, Felder, Regeln) und AI.Foundation (Prompts, Modellprofile, Anbieter), sonst Gliederung; `voll` = alles, große Konfigurationen als Datei (maskiert) |
-| `blp_reports` | Laufberichte (Berichtsdienst): Läufe seit/bis je Prozess mit Status, Kind-Läufe, die nicht `Done` sind, auffällige Läufe mit `transaction_id`; mit `bericht` ein Einzelbericht (Benutzer, mitgegebene Parameter, Schritte mit Baustein, Status und Ausgang, Warn- und Fehlermeldungen, Kind-Läufe), mit `suche` alle Meldungen mit einem Text. Siehe [Laufberichte](#laufberichte) |
+| `blp_reports` | Laufberichte (Berichtsdienst): Läufe seit/bis je Prozess mit Status, Kind-Läufe, die nicht `Done` sind, auffällige Läufe mit `transaction_id`; mit `bericht` ein Einzelbericht (Benutzer, mitgegebene Parameter, Schritte mit Baustein, Status und Ausgang, Warn- und Fehlermeldungen, Kind-Läufe), mit `suche` alle Meldungen mit einem Text, mit `volltext` alle Meldungen ungekürzt in eine lokale Datei. `status` und `mindestMs` filtern, `ki` wertet KI-Aufrufe je Dokument aus. Siehe [Laufberichte](#laufberichte) |
 | `blp_triggers` | Zeitplan-Trigger: welcher Prozess wann läuft (als Satz, z. B. „wöchentlich Mo-Sa, 06:00-17:00, alle 10 Minuten“), aktiv oder aus; mit `trigger` ein Trigger mit Zeitplan und Pfaden zum Ändern. Siehe [Zeitplan-Trigger](#zeitplan-trigger) |
 | `blp_search` | Text im ganzen Projekt suchen (Full Export: Prozesse, Objekte, Feldverwaltung, Rollen, Module, Datenabfragen, Zugangsdaten-Einträge, Richtlinien mit Service-Pools …), auch in eingebettetem JSON; je Treffer Bereich, Objekt, Pfad und Ausschnitt. Siehe [Suche im Projekt](#suche-im-projekt) |
 
@@ -257,10 +257,17 @@ blp_reports  seit: "05:40"                     → Anzahl je Prozess, Status, au
 blp_reports  seit: "4h", prozess: "Rechnung", alle: true
 blp_reports  seit: "13:15", bis: "13:20", zeitbezug: "ende", alle: true
 blp_reports  bericht: "<transaction_id>", suche: "srv-alt"
+blp_reports  seit: "28d", prozess: "Selten", alle: true
+blp_reports  seit: "28d", status: ["Error"]
+blp_reports  bericht: "<transaction_id>", volltext: true
+blp_reports  seit: "2d", prozess: "KI-Ablage", ki: true, objekt: "4711", antwort: true
 ```
 
 - `seit`/`bis`: `05:40` (heute), `2026-11-12 05:40`, `4h`, `30m`, `2d`; ohne Angabe die letzten 24 Stunden. Zeiten in der Antwort in Ortszeit, der Dienst selbst liefert UTC.
 - `zeitbezug` prüft den Hauptlauf. `start` ist der Standard. `ende` findet auch früh geöffnete Dialoge, `ueberlappung` jeden Lauf mit Schnitt zum Zeitfenster. Beide Grenzen zählen mit. Bei den beiden neuen Modi umfasst die Suche die letzten 60 Seiten mit Starts bis zur Obergrenze. `gekuerzt` warnt vor Lücken bei älteren Starts. Bei `alle: true` erscheinen beide Zeiten. Ohne Endzeit gilt Start plus Dauer in Millisekunden. `ohneEndzeit` zählt vor dem Prozessfilter ausgelassene Läufe ohne verwertbares Ende. Ein Bericht kann erst nach Laufende erscheinen.
+- **Seltene Prozesse über Wochen:** `prozess`, `status`, `mindestMs` und der Zeitraum gehen als Filter an den Berichtsdienst, geblättert wird nur durch die Treffer. `gesamtImFilter` ist die Zahl des Dienstes. Gelesen werden höchstens 60 Seiten (1500 Läufe); sind es mehr, steht `gekuerzt: true` mit beiden Zahlen im `hinweis`, und Läufe mit `Error`, `Warning` oder `Aborted` werden trotzdem im ganzen Zeitraum gesucht. `prozess` ist ein Teil des Namens und wird gegen die Prozessliste aufgelöst; gelöschte oder umbenannte Prozesse mit dem ganzen alten Namen angeben. `mindestMs: 1000` blendet Leerläufe eines Minutentriggers aus. Nimmt der Dienst den Filter nicht an, liest der Server wie bisher seitenweise (`suchweise`).
+- **Ganze Meldungen:** `volltext: true` schreibt alle Meldungen aller Schritte und Kind-Läufe nach `%LOCALAPPDATA%\blp-mcp\berichte\<umgebung>-<id>.txt`, Geheimnisse maskiert. Die Datei kann Dokumentinhalte enthalten; sie wird nicht automatisch gelöscht.
+- **KI-Aufrufe:** `ki: true` zeigt je Aufruf `objId`, Modell, `finish_reason`, `prompt_tokens`, `completion_tokens`, `reasoning_tokens`, `maxTokens`, Dauer und HTTP-Status, dazu eine Summe. Mit `bericht` für einen Lauf, sonst für die jüngsten Läufe im Zeitraum (Standard 20, höchstens 50, ab 1000 ms). `objId` ist die zuletzt vor dem Aufruf genannte Objekt-ID; `objekt` findet auch zusammengesetzte Kennungen, in denen die ID steckt. Der Antworttext kommt nur mit `antwort: true`. Ausgewertet werden Chat-Completions im OpenAI-Format aus HTTP-Bausteinen.
 - Kind-Läufe mit `Warning` werden nur gezählt (manche Container-Prozesse haben sie immer), `kinderWarnungen: true` zeigt sie einzeln.
 - Der Einzelbericht nennt bei `Warning` ohne Warnmeldung die Schritte, die ohne Ausgang endeten – das ist meist der Grund.
 - Der Bericht enthält die Zugangsdaten der Message-Queue; sie erscheinen wie alle Geheimnisse als `***`. Berichte bleiben 28 Tage.
